@@ -1,0 +1,16 @@
+sample_id,condition
+Control_REP1,Control
+Control_REP2,Control
+Control_REP3,Control
+Acute_1D_REP1,Acute_1D
+Acute_1D_REP2,Acute_1D
+Acute_1D_REP3,Acute_1D
+Acute_3D_REP1,Acute_3D
+Acute_3D_REP2,Acute_3D
+Acute_3D_REP3,Acute_3D
+Chronic_100uM_REP1,Chronic_100uM
+Chronic_100uM_REP2,Chronic_100uM
+Chronic_100uM_REP3,Chronic_100uM
+Chronic_200uM_REP1,Chronic_200uM
+Chronic_200uM_REP2,Chronic_200uM
+Chronic_200uM_REP3,Chronic_200uM

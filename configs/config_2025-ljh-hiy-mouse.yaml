@@ -1,0 +1,99 @@
+# ─────────────────────────────────────────────────────────────────
+# ATAC-Seq DA Analysis Config
+# Project : 2025-ljh-hiy-mouse-atac
+# Species : Mouse (GRCm38 / mm10)
+# Design  : 5 conditions × 3 replicates
+#           Control | Acute_1D | Acute_3D | Chronic_100uM | Chronic_200uM
+# ─────────────────────────────────────────────────────────────────
+
+# ── nf-core/atacseq params (methods section용) ───────────────────
+nf_params_path: "/home/ngs/ngs-pipeline/atac-seq-pipeline/params_ljh-hiy.yaml"
+
+# ── Input files (nf-core/atacseq 2차 분석 결과) ──────────────────
+# NOTE: nf-core/atacseq 완료 후 아래 경로에 파일이 생성됩니다.
+count_matrix_path:    "/media/ngs/MainStorage/ygkim/2025/2025-ljh-hiy-mouse-atac/results/bwa/merged_library/macs2/broad_peak/consensus/consensus_peaks.mLb.clN.featureCounts.txt"
+consensus_peaks_path: "/media/ngs/MainStorage/ygkim/2025/2025-ljh-hiy-mouse-atac/results/bwa/merged_library/macs2/broad_peak/consensus/consensus_peaks.mLb.clN.bed"
+peak_info_path:       "/media/ngs/MainStorage/ygkim/2025/count_matrix/ljh-hiy_peak_info.csv"
+metadata_path:        "data/2025-ljh-hiy-mouse-atac/metadata.csv"
+
+# ── Output ───────────────────────────────────────────────────────
+output_dir: "output/2025-ljh-hiy-mouse-atac"
+
+# ── Species & Databases ──────────────────────────────────────────
+species: "mouse"
+databases:
+  mouse:
+    organism_db: "org.Mm.eg.db"
+    kegg_code:   "mmu"
+    txdb:        "TxDb.Mmusculus.UCSC.mm10.knownGene"
+    bsgenome:    "BSgenome.Mmusculus.UCSC.mm10"
+
+# ── DA Analysis ──────────────────────────────────────────────────
+da_analysis:
+  method:          "DESeq2"
+  lfc_shrinkage:   "apeglm"
+  group_variable:  "condition"
+  padj_cutoff:     0.05
+  log2fc_cutoff:   1.0
+  pairwise_comparisons:
+    - ["Acute_1D",      "Control"]
+    - ["Acute_3D",      "Control"]
+    - ["Chronic_100uM", "Control"]
+    - ["Chronic_200uM", "Control"]
+
+# ── Enrichment ───────────────────────────────────────────────────
+enrichment:
+  gene_lists:     ["total", "up", "down"]
+  go_ontologies:  ["BP", "CC", "MF"]
+  tss_distance:   10000
+  pvalue_cutoff:  0.05
+  qvalue_cutoff:  0.25
+  min_gs_size:    5
+  max_gs_size:    500
+  min_gene_count: 2
+  plot_top_n:     15
+
+# ── chromVAR (TF activity) ───────────────────────────────────────
+chromvar:
+  run_chromvar:       true
+  jaspar_collection:  "CORE"
+  top_tfs_n:          30
+  n_workers:          4
+
+# ── Peak Overlap (multi-comparison) ──────────────────────────────
+peak_overlap:
+  run_overlap:      true
+  min_peaks_for_go: 20
+  go_ontology:      "BP"
+  venn_subsets:
+    - ["Acute_1D_vs_Control",      "Acute_3D_vs_Control"]
+    - ["Chronic_100uM_vs_Control", "Chronic_200uM_vs_Control"]
+
+# ── Time-course (Acute subset: Control → 1D → 3D) ────────────────
+timecourse:
+  run_timecourse:   true
+  time_order:       ["Control", "Acute_1D", "Acute_3D"]
+  time_hours:       [0, 24, 72]
+  n_clusters:       null          # null = elbow+silhouette 자동 선택
+  cluster_method:   "kmeans"
+  go_ontology:      "BP"
+  min_peaks_for_go: 50
+
+# ── BigWig collection ────────────────────────────────────────────
+bigwig:
+  collect:              true
+  merged_replicate_dir: "/media/ngs/MainStorage/ygkim/2025/2025-ljh-hiy-mouse-atac/results/bwa/merged_replicate/bigwig"
+  merged_library_dir:   "/media/ngs/MainStorage/ygkim/2025/2025-ljh-hiy-mouse-atac/results/bwa/merged_library/bigwig"
+
+# ── Motif (HOMER) ────────────────────────────────────────────────
+motif:
+  run_motif:    false
+  homer_genome: "mm10"
+
+# ── SeqViewer export ─────────────────────────────────────────────
+seqviewer:
+  run_export: true
+
+# ── Export ───────────────────────────────────────────────────────
+export:
+  export_to_excel: true

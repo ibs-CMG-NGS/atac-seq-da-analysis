@@ -250,97 +250,96 @@ rule motif_ame_enrichment:
         "> {log} 2>&1"
 
 
-# ──────────────────────────────────────────────
-# Rule D-1: TOBIAS ATACorrect — Tn5 bias 보정 (조건별 1회)
-# 전제: BAM 인덱스(.bai), genome FASTA 인덱스(.fai) 필요
-# ──────────────────────────────────────────────
-rule tobias_atacorrect:
-    input:
-        bam    = lambda wc: os.path.join(TOBIAS_BAM_DIR,
-                             wc.cond + TOBIAS_BAM_SUFFIX),
-        genome = TOBIAS_GENOME_FA,
-        peaks  = TOBIAS_PEAKS,
-    output:
-        bw = "{out}/tobias/corrected/{cond}_corrected.bw",
-    params:
-        out_dir = "{out}/tobias/corrected",
-        prefix  = "{cond}",
-        cores   = TOBIAS_CORES,
-    log:
-        "{out}/logs/tobias_atacorrect_{cond}.log"
-    shell:
-        "TOBIAS ATACorrect "
-        "--bam {input.bam} "
-        "--genome {input.genome} "
-        "--peaks {input.peaks} "
-        "--outdir {params.out_dir} "
-        "--prefix {params.prefix} "
-        "--cores {params.cores} "
-        "> {log} 2>&1"
+if RUN_TOBIAS:
+    # ──────────────────────────────────────────────
+    # Rule D-1: TOBIAS ATACorrect — Tn5 bias 보정 (조건별 1회)
+    # 전제: BAM 인덱스(.bai), genome FASTA 인덱스(.fai) 필요
+    # ──────────────────────────────────────────────
+    rule tobias_atacorrect:
+        input:
+            bam    = lambda wc: os.path.join(TOBIAS_BAM_DIR,
+                                 wc.cond + TOBIAS_BAM_SUFFIX),
+            genome = TOBIAS_GENOME_FA,
+            peaks  = TOBIAS_PEAKS,
+        output:
+            bw = "{out}/tobias/corrected/{cond}_corrected.bw",
+        params:
+            out_dir = "{out}/tobias/corrected",
+            prefix  = "{cond}",
+            cores   = TOBIAS_CORES,
+        log:
+            "{out}/logs/tobias_atacorrect_{cond}.log"
+        shell:
+            "TOBIAS ATACorrect "
+            "--bam {input.bam} "
+            "--genome {input.genome} "
+            "--peaks {input.peaks} "
+            "--outdir {params.out_dir} "
+            "--prefix {params.prefix} "
+            "--cores {params.cores} "
+            "> {log} 2>&1"
 
+    # ──────────────────────────────────────────────
+    # Rule D-2: TOBIAS ScoreBigwig — footprint score 계산 (조건별 1회)
+    # ──────────────────────────────────────────────
+    rule tobias_scorebigwig:
+        input:
+            bw    = "{out}/tobias/corrected/{cond}_corrected.bw",
+            peaks = TOBIAS_PEAKS,
+        output:
+            bw = "{out}/tobias/footprints/{cond}_footprints.bw",
+        params:
+            out_dir = "{out}/tobias/footprints",
+            prefix  = "{cond}",
+            cores   = TOBIAS_CORES,
+        log:
+            "{out}/logs/tobias_scorebigwig_{cond}.log"
+        shell:
+            "TOBIAS ScoreBigwig "
+            "--signal {input.bw} "
+            "--peaks {input.peaks} "
+            "--outdir {params.out_dir} "
+            "--prefix {params.prefix} "
+            "--cores {params.cores} "
+            "> {log} 2>&1"
 
-# ──────────────────────────────────────────────
-# Rule D-2: TOBIAS ScoreBigwig — footprint score 계산 (조건별 1회)
-# ──────────────────────────────────────────────
-rule tobias_scorebigwig:
-    input:
-        bw    = "{out}/tobias/corrected/{cond}_corrected.bw",
-        peaks = TOBIAS_PEAKS,
-    output:
-        bw = "{out}/tobias/footprints/{cond}_footprints.bw",
-    params:
-        out_dir = "{out}/tobias/footprints",
-        prefix  = "{cond}",
-        cores   = TOBIAS_CORES,
-    log:
-        "{out}/logs/tobias_scorebigwig_{cond}.log"
-    shell:
-        "TOBIAS ScoreBigwig "
-        "--signal {input.bw} "
-        "--peaks {input.peaks} "
-        "--outdir {params.out_dir} "
-        "--prefix {params.prefix} "
-        "--cores {params.cores} "
-        "> {log} 2>&1"
-
-
-# ──────────────────────────────────────────────
-# Rule D-3: TOBIAS BINDetect — TF 결합 변화 탐지 (비교군별)
-#           완료 후 tobias_postprocess.R 자동 호출
-# ──────────────────────────────────────────────
-rule tobias_bindetect:
-    input:
-        bw1    = lambda wc: "{out}/tobias/footprints/{cond}_footprints.bw".format(
-                     out=wc.out, cond=wc.pair.split("_vs_")[0]),
-        bw2    = lambda wc: "{out}/tobias/footprints/{cond}_footprints.bw".format(
-                     out=wc.out, cond=wc.pair.split("_vs_")[1]),
-        motif  = TOBIAS_MOTIF_FILE,
-        genome = TOBIAS_GENOME_FA,
-        peaks  = TOBIAS_PEAKS,
-    output:
-        results = "{out}/tobias/{pair}/bindetect_results.txt",
-        flag    = touch("{out}/tobias/{pair}/.tobias_done.flag"),
-    params:
-        compare = lambda wc: wc.pair.split("_vs_")[0],
-        base    = lambda wc: wc.pair.split("_vs_")[1],
-        out_dir = "{out}/tobias/{pair}",
-        cores   = TOBIAS_CORES,
-        config  = lambda wildcards: workflow.configfiles[0],
-    log:
-        "{out}/logs/tobias_bindetect_{pair}.log"
-    shell:
-        "TOBIAS BINDetect "
-        "--bigwig {input.bw1} {input.bw2} "
-        "--signals {params.compare} {params.base} "
-        "--motifs {input.motif} "
-        "--genome {input.genome} "
-        "--peaks {input.peaks} "
-        "--outdir {params.out_dir} "
-        "--cores {params.cores} "
-        "> {log} 2>&1 && "
-        "Rscript src/analysis/tobias_postprocess.R "
-        "{params.config} {params.compare} {params.base} {params.out_dir} "
-        ">> {log} 2>&1"
+    # ──────────────────────────────────────────────
+    # Rule D-3: TOBIAS BINDetect — TF 결합 변화 탐지 (비교군별)
+    #           완료 후 tobias_postprocess.R 자동 호출
+    # ──────────────────────────────────────────────
+    rule tobias_bindetect:
+        input:
+            bw1    = lambda wc: "{out}/tobias/footprints/{cond}_footprints.bw".format(
+                         out=wc.out, cond=wc.pair.split("_vs_")[0]),
+            bw2    = lambda wc: "{out}/tobias/footprints/{cond}_footprints.bw".format(
+                         out=wc.out, cond=wc.pair.split("_vs_")[1]),
+            motif  = TOBIAS_MOTIF_FILE,
+            genome = TOBIAS_GENOME_FA,
+            peaks  = TOBIAS_PEAKS,
+        output:
+            results = "{out}/tobias/{pair}/bindetect_results.txt",
+            flag    = touch("{out}/tobias/{pair}/.tobias_done.flag"),
+        params:
+            compare = lambda wc: wc.pair.split("_vs_")[0],
+            base    = lambda wc: wc.pair.split("_vs_")[1],
+            out_dir = "{out}/tobias/{pair}",
+            cores   = TOBIAS_CORES,
+            config  = lambda wildcards: workflow.configfiles[0],
+        log:
+            "{out}/logs/tobias_bindetect_{pair}.log"
+        shell:
+            "TOBIAS BINDetect "
+            "--bigwig {input.bw1} {input.bw2} "
+            "--signals {params.compare} {params.base} "
+            "--motifs {input.motif} "
+            "--genome {input.genome} "
+            "--peaks {input.peaks} "
+            "--outdir {params.out_dir} "
+            "--cores {params.cores} "
+            "> {log} 2>&1 && "
+            "Rscript src/analysis/tobias_postprocess.R "
+            "{params.config} {params.compare} {params.base} {params.out_dir} "
+            ">> {log} 2>&1"
 
 
 # ──────────────────────────────────────────────

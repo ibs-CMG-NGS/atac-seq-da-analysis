@@ -69,7 +69,9 @@ message(sprintf("Peak 필터링: %d / %d 통과 (min count=%d, min samples=%d)",
                 sum(keep_peaks), length(keep_peaks), min_count, min_sample_n))
 
 # ── DESeq2 ─────────────────────────────────────────────────────
-design_formula <- as.formula(config$da_analysis$design_formula)
+design_formula <- as.formula(
+  config$da_analysis$design_formula %||% paste("~", group_var)
+)
 
 dds <- DESeqDataSetFromMatrix(
   countData = count_matrix,

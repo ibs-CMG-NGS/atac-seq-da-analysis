@@ -1,7 +1,6 @@
 #!/usr/bin/env Rscript
 # 파일 경로: src/analysis/08_generate_methods_section.R
-# 목적: DA 분석에 사용된 모든 도구, 파라미터, 버전 정보를 담은 Methods 섹션 Markdown 생성
-# RNA-Seq_DE_GO_analysis/08_generate_methods_section.R 과 구조/형식 통일
+# 목적: nf-core/atacseq 처리 단계 + DA 분석 전체 Methods 섹션 Markdown 생성
 #
 # Usage:
 #   Rscript src/analysis/08_generate_methods_section.R \
@@ -40,7 +39,7 @@ cat(paste0("Config: ", opt$config, "\n"))
 cat(paste0("Output: ", opt$output, "\n\n"))
 
 # ─────────────────────────────────────────────────────────────
-# Load config
+# Load DA config
 # ─────────────────────────────────────────────────────────────
 cfg <- yaml.load_file(opt$config)
 
@@ -52,18 +51,17 @@ da_cfg   <- cfg$da_analysis %||% list()
 enr_cfg  <- cfg$enrichment  %||% list()
 mot_cfg  <- cfg$motif       %||% list()
 chr_cfg  <- cfg$chromvar    %||% list()
-adv      <- da_cfg$advanced_options %||% list()
 
 da_method    <- da_cfg$method           %||% "DESeq2"
-design_f     <- da_cfg$design_formula   %||% "~ condition"
+design_f     <- da_cfg$design_formula   %||% paste("~", da_cfg$group_variable %||% "condition")
 group_var    <- da_cfg$group_variable   %||% "condition"
 padj_cut     <- da_cfg$padj_cutoff      %||% 0.05
 lfc_cut      <- da_cfg$log2fc_cutoff    %||% 1.0
 min_count    <- da_cfg$min_peak_count   %||% 10
 min_sample_n <- da_cfg$min_sample_n     %||% 2
 
-run_motif   <- mot_cfg$run_motif    %||% FALSE
-run_chromvar<- chr_cfg$run_chromvar %||% FALSE
+run_motif    <- mot_cfg$run_motif    %||% FALSE
+run_chromvar <- chr_cfg$run_chromvar %||% FALSE
 
 pairs_raw <- da_cfg$pairwise_comparisons %||% list()
 pairs     <- vapply(pairs_raw, function(p) paste0(p[[1]], "_vs_", p[[2]]), character(1))
@@ -84,6 +82,47 @@ txdb          <- db_cfg$txdb        %||% if (species_lower == "mouse") "TxDb.Mmu
 bsgenome      <- db_cfg$bsgenome    %||% if (species_lower == "mouse") "BSgenome.Mmusculus.UCSC.mm10" else "BSgenome.Hsapiens.UCSC.hg38"
 
 # ─────────────────────────────────────────────────────────────
+# Load nf-core params + software_versions.yml (optional)
+# ─────────────────────────────────────────────────────────────
+nf_params   <- NULL
+nf_versions <- NULL
+has_nf      <- FALSE
+
+nf_params_path <- cfg$nf_params_path %||% NULL
+if (!is.null(nf_params_path) && file.exists(nf_params_path)) {
+  nf_params <- tryCatch(yaml.load_file(nf_params_path), error = function(e) NULL)
+  if (!is.null(nf_params)) {
+    versions_path <- file.path(nf_params$outdir %||% "", "pipeline_info", "software_versions.yml")
+    if (file.exists(versions_path))
+      nf_versions <- tryCatch(yaml.load_file(versions_path), error = function(e) NULL)
+    has_nf <- TRUE
+    cat(sprintf("[INFO] nf-core params loaded: %s\n", nf_params_path))
+    if (!is.null(nf_versions))
+      cat(sprintf("[INFO] software_versions.yml loaded from: %s\n", versions_path))
+    else
+      cat("[WARN] software_versions.yml not found — versions will be omitted\n")
+  }
+} else {
+  cat("[INFO] nf_params_path not set — upstream section will be skipped\n")
+}
+
+# Helper: extract version from nf_versions nested list (e.g. BWA_MEM.bwa)
+nf_ver <- function(process, tool) {
+  if (is.null(nf_versions)) return("N/A")
+  tryCatch(as.character(nf_versions[[process]][[tool]]), error = function(e) "N/A")
+}
+
+# Derive genome build label from fasta path
+genome_label <- if (!is.null(nf_params$fasta)) {
+  fa <- nf_params$fasta
+  if (grepl("GRCm38|mm10", fa, ignore.case = TRUE)) "GRCm38 (mm10)"
+  else if (grepl("GRCm39|mm39", fa, ignore.case = TRUE)) "GRCm39 (mm39)"
+  else if (grepl("GRCh38|hg38", fa, ignore.case = TRUE)) "GRCh38 (hg38)"
+  else if (grepl("GRCh37|hg19", fa, ignore.case = TRUE)) "GRCh37 (hg19)"
+  else basename(dirname(fa))
+} else "reference genome"
+
+# ─────────────────────────────────────────────────────────────
 # Sample / condition info from metadata
 # ─────────────────────────────────────────────────────────────
 n_samples  <- NA_integer_
@@ -95,7 +134,7 @@ if (!is.null(cfg$count_matrix_path) && file.exists(cfg$count_matrix_path)) {
     raw <- read.table(cfg$count_matrix_path, header = TRUE, sep = "\t",
                       skip = 1, nrows = 1, check.names = FALSE)
     n_peaks   <- as.integer(system(paste("wc -l <", cfg$count_matrix_path), intern = TRUE)) - 2L
-    n_samples <- ncol(raw) - 6L   # featureCounts 고정 6 메타 컬럼
+    n_samples <- ncol(raw) - 6L
     cat(sprintf("[INFO] Peaks: ~%d, Samples: %d\n", n_peaks, n_samples))
   }, error = function(e) cat(paste0("[WARN] count_matrix: ", e$message, "\n")))
 }
@@ -111,7 +150,7 @@ if (!is.null(cfg$metadata_path) && file.exists(cfg$metadata_path)) {
 }
 
 # ─────────────────────────────────────────────────────────────
-# Package versions
+# R package versions (DA pipeline)
 # ─────────────────────────────────────────────────────────────
 pkg_ver <- function(pkg) tryCatch(as.character(packageVersion(pkg)), error = function(e) "N/A")
 
@@ -120,7 +159,6 @@ deseq2_ver     <- pkg_ver("DESeq2")
 clusterp_ver   <- pkg_ver("clusterProfiler")
 annodbi_ver    <- pkg_ver("AnnotationDbi")
 orgdb_ver      <- pkg_ver(organism_db)
-txdb_ver       <- pkg_ver(sub(".*\\.", "", txdb))   # 마지막 패키지명 추출
 chipseekerv    <- pkg_ver("ChIPseeker")
 chromvar_ver   <- pkg_ver("chromVAR")
 motifmatchr_v  <- pkg_ver("motifmatchr")
@@ -132,7 +170,7 @@ snakemake_ver  <- tryCatch(
 )
 
 # ─────────────────────────────────────────────────────────────
-# Markdown builder (RNA-seq 버전과 동일 헬퍼)
+# Markdown builder helpers
 # ─────────────────────────────────────────────────────────────
 lines <- character(0)
 
@@ -147,7 +185,6 @@ md_table <- function(headers, rows) {
   for (row in rows)
     for (i in seq_along(row))
       if (i <= ncol) widths[i] <- max(widths[i], nchar(as.character(row[[i]])), 3)
-
   fmt_row <- function(cells) {
     padded <- vapply(seq_len(ncol), function(i)
       formatC(as.character(cells[[i]]), width = -widths[i], flag = "-"), character(1))
@@ -157,6 +194,13 @@ md_table <- function(headers, rows) {
   lines <<- c(lines, fmt_row(headers), sep)
   for (row in rows) lines <<- c(lines, fmt_row(row))
   lines <<- c(lines, "")
+}
+
+# Section counter
+sec <- 0L
+S <- function(title) {
+  sec <<- sec + 1L
+  h(2, paste0(sec, ". ", title))
 }
 
 # ─────────────────────────────────────────────────────────────
@@ -176,7 +220,7 @@ if (length(conditions) > 0) {
 }
 
 # ── Title ──────────────────────────────────────────────────────
-h(1, "ATAC-Seq Differential Accessibility & Enrichment Analysis Methods")
+h(1, "ATAC-Seq Data Processing & Differential Accessibility Analysis Methods")
 p(paste0("**Project:** ", project_name, " (`", project_id, "`)  "))
 p(paste0("**Generated:** ", today, "  "))
 p(paste0("**Species:** *", species_cap, "*  "))
@@ -190,14 +234,122 @@ p("> settings used in the analysis. Please review each section and retain only t
 p("> information relevant to your manuscript. Suggested citation keys are in the References section.")
 blank()
 
-# ── 1. Input Data ──────────────────────────────────────────────
-h(2, "1. Input Data")
-p(paste0(
-  "ATAC-seq reads were processed using the **nf-core/atacseq** pipeline. ",
-  "Consensus peak regions across all samples were identified, and read counts per peak ",
-  "were quantified using **featureCounts** as input for downstream differential accessibility analysis."
-))
-blank()
+# ─────────────────────────────────────────────────────────────
+# Section 1: ATAC-seq Data Processing [nf-core, conditional]
+# ─────────────────────────────────────────────────────────────
+if (has_nf && !is.null(nf_params)) {
+  nfcore_ver  <- nf_ver("Workflow",                 "nf-core/atacseq")
+  nextflow_ver<- nf_ver("Workflow",                 "Nextflow")
+  fastqc_ver  <- nf_ver("FASTQC",                   "fastqc")
+  trimgalore_v<- nf_ver("TRIMGALORE",               "trimgalore")
+  cutadapt_v  <- nf_ver("TRIMGALORE",               "cutadapt")
+  bwa_ver     <- nf_ver("BWA_MEM",                  "bwa")
+  samtools_ver<- nf_ver("SAMTOOLS_STATS",            "samtools") %||%
+                 nf_ver("SAMTOOLS_SORT",             "samtools")
+  picard_ver  <- nf_ver("PICARD_MARKDUPLICATES",    "picard")
+  macs2_ver   <- nf_ver("MACS2_CALLPEAK",           "macs2")
+  fc_ver      <- nf_ver("SUBREAD_FEATURECOUNTS",    "subread")
+
+  peak_mode <- if (identical(nf_params$narrow_peak, FALSE) ||
+                   identical(nf_params$narrow_peak, "false")) "broad" else "narrow"
+  gsize_fmt <- tryCatch(
+    format(as.numeric(nf_params$macs_gsize), big.mark = ",", scientific = FALSE),
+    error = function(e) as.character(nf_params$macs_gsize %||% "N/A")
+  )
+  min_reps  <- nf_params$min_reps_consensus %||% 1
+
+  S("ATAC-seq Data Processing (nf-core/atacseq)")
+  p(paste0(
+    "Raw ATAC-seq reads were processed using **nf-core/atacseq** (v", nfcore_ver,
+    ") [Ewels 2020] executed with **Nextflow** (v", nextflow_ver, ")."
+  ))
+  blank()
+
+  # 1.1 QC & Trimming
+  h(3, "1.1 Quality Control and Read Trimming")
+  if (!isTRUE(nf_params$skip_trimming)) {
+    p(paste0(
+      "Raw sequencing reads were assessed using **FastQC** (v", fastqc_ver, "). ",
+      "Adapter sequences and low-quality bases were trimmed using **Trim Galore** (v", trimgalore_v,
+      ") with **cutadapt** (v", cutadapt_v, "). ",
+      "Read pairs with fewer than ", nf_params$min_trimmed_reads %||% 10000,
+      " reads after trimming were discarded."
+    ))
+  } else {
+    p(paste0(
+      "Raw sequencing reads were assessed using **FastQC** (v", fastqc_ver, "). ",
+      "Read trimming was skipped (`skip_trimming = true`)."
+    ))
+  }
+  blank()
+
+  # 1.2 Alignment
+  h(3, "1.2 Alignment")
+  p(paste0(
+    "Trimmed reads were aligned to the **", genome_label, "** reference genome using ",
+    "**BWA MEM** (v", bwa_ver, "). ",
+    "Aligned reads were coordinate-sorted and indexed using **SAMtools** (v", samtools_ver, "). ",
+    "Reads from multiple sequencing runs of the same library were merged using **Picard MergeSamFiles** (v", picard_ver, ")."
+  ))
+  blank()
+
+  # 1.3 Post-alignment filtering
+  h(3, "1.3 Post-alignment Filtering")
+  filter_items <- c()
+  if (!isTRUE(nf_params$keep_dups))       filter_items <- c(filter_items, "PCR/optical duplicates (marked and removed using **Picard MarkDuplicates**)")
+  if (!isTRUE(nf_params$keep_mito))       filter_items <- c(filter_items, paste0("mitochondrial reads (chromosome `", nf_params$mito_name %||% "MT", "`)"))
+  if (!isTRUE(nf_params$keep_multi_map))  filter_items <- c(filter_items, "multi-mapping reads")
+  if (length(filter_items) > 0) {
+    p(paste0("The following read categories were removed: ", paste(filter_items, collapse = "; "), "."))
+  }
+  blank()
+
+  # 1.4 Peak calling
+  h(3, "1.4 Peak Calling")
+  macs_cutoff <- if (!is.null(nf_params$macs_fdr))    paste0("FDR = ", nf_params$macs_fdr)
+                 else if (!is.null(nf_params$macs_pvalue)) paste0("p-value = ", nf_params$macs_pvalue)
+                 else "FDR = 0.05 (default)"
+  p(paste0(
+    "Open chromatin regions were identified using **MACS2** (v", macs2_ver, ") in **", peak_mode, " peak** mode. ",
+    "The effective genome size was set to ", gsize_fmt, " bp (", genome_label, "). ",
+    "Significance cutoff: ", macs_cutoff, ". ",
+    "Peak calling was performed per library and per merged replicate separately."
+  ))
+  blank()
+
+  # 1.5 Consensus peaks
+  h(3, "1.5 Consensus Peak Generation")
+  p(paste0(
+    "A consensus set of peak regions was derived across all samples using the nf-core/atacseq ",
+    "consensus peak pipeline. A peak was retained in the consensus set if it was identified ",
+    "in at least **", min_reps, "** replicate(s). ",
+    if (!is.na(n_peaks)) paste0("The final consensus set comprised **", format(n_peaks, big.mark=","), "** peaks. ")
+    else ""
+  ))
+  blank()
+
+  # 1.6 Read quantification
+  h(3, "1.6 Read Quantification")
+  p(paste0(
+    "Per-peak read counts were quantified using **featureCounts** (Subread v", fc_ver, ") ",
+    "with paired-end mode and a minimum fractional overlap of 0.2 (`-O --fracOverlap 0.2`). ",
+    "The resulting count matrix (peaks × samples) was used as input for differential accessibility analysis."
+  ))
+  blank()
+}
+
+# ─────────────────────────────────────────────────────────────
+# Section: Input Data
+# ─────────────────────────────────────────────────────────────
+S("Input Data")
+if (!has_nf) {
+  p(paste0(
+    "ATAC-seq reads were processed using the **nf-core/atacseq** pipeline. ",
+    "Consensus peak regions across all samples were identified, and read counts per peak ",
+    "were quantified using **featureCounts** as input for downstream differential accessibility analysis."
+  ))
+  blank()
+}
 if (length(conditions) > 0) {
   cond_rows <- lapply(names(conditions), function(g)
     list(g, length(conditions[[g]]), paste(conditions[[g]], collapse = ", ")))
@@ -213,8 +365,10 @@ if (length(pairs) > 0) {
   md_table(c("Treatment", "Control", "Comparison ID"), pair_rows)
 }
 
-# ── 2. Differential Accessibility Analysis ─────────────────────
-h(2, "2. Differential Accessibility Analysis")
+# ─────────────────────────────────────────────────────────────
+# Section: Differential Accessibility Analysis
+# ─────────────────────────────────────────────────────────────
+S("Differential Accessibility Analysis")
 p(paste0(
   "Differential chromatin accessibility analysis was performed using **DESeq2** (v", deseq2_ver,
   ") [Love 2014], applying the same negative binomial framework used for RNA-seq differential expression. ",
@@ -254,20 +408,25 @@ md_table(
   )
 )
 
-# ── 3. Peak Annotation ─────────────────────────────────────────
-h(2, "3. Peak Annotation")
+# ─────────────────────────────────────────────────────────────
+# Section: Peak Annotation
+# ─────────────────────────────────────────────────────────────
+S("Peak Annotation")
 p(paste0(
   "Consensus peaks were annotated to genomic features using **ChIPseeker** (v", chipseekerv,
   ") [Yu 2015] with the **", txdb, "** transcript database. ",
   "Each peak was assigned to the nearest gene and classified by genomic context ",
   "(promoter, 5'UTR, exon, intron, 3'UTR, distal intergenic). ",
   "Promoter regions were defined as ±3 kb from the transcription start site (TSS). ",
-  "Gene symbols were retrieved via **", organism_db, "** (v", orgdb_ver, ") through **AnnotationDbi** (v", annodbi_ver, ")."
+  "Gene symbols were retrieved via **", organism_db, "** (v", orgdb_ver,
+  ") through **AnnotationDbi** (v", annodbi_ver, ")."
 ))
 blank()
 
-# ── 4. Functional Enrichment Analysis ──────────────────────────
-h(2, "4. Functional Enrichment Analysis")
+# ─────────────────────────────────────────────────────────────
+# Section: Functional Enrichment
+# ─────────────────────────────────────────────────────────────
+S("Functional Enrichment Analysis")
 p(paste0(
   "Over-representation analysis (ORA) of peak-associated genes was performed using ",
   "**clusterProfiler** (v", clusterp_ver, ") [Wu 2021]. ",
@@ -293,9 +452,11 @@ md_table(
   )
 )
 
-# ── 5. Motif Analysis (optional) ───────────────────────────────
+# ─────────────────────────────────────────────────────────────
+# Section: Motif (optional)
+# ─────────────────────────────────────────────────────────────
 if (isTRUE(run_motif)) {
-  h(2, "5. Motif Enrichment Analysis")
+  S("Motif Enrichment Analysis")
   homer_opts <- mot_cfg$homer_options %||% "-size 200 -mask"
   p(paste0(
     "De novo and known transcription factor motif enrichment was performed using **HOMER** ",
@@ -306,9 +467,11 @@ if (isTRUE(run_motif)) {
   blank()
 }
 
-# ── 6. TF Activity (chromVAR, optional) ────────────────────────
+# ─────────────────────────────────────────────────────────────
+# Section: chromVAR (optional)
+# ─────────────────────────────────────────────────────────────
 if (isTRUE(run_chromvar)) {
-  h(2, paste0(if (isTRUE(run_motif)) "6" else "5", ". TF Activity Inference (chromVAR)"))
+  S("TF Activity Inference (chromVAR)")
   p(paste0(
     "Transcription factor (TF) activity was inferred across samples using **chromVAR** (v", chromvar_ver,
     ") [Schep 2017] with **motifmatchr** (v", motifmatchr_v, ") for motif-to-peak mapping. ",
@@ -320,27 +483,46 @@ if (isTRUE(run_chromvar)) {
   blank()
 }
 
-# ── Software Versions ──────────────────────────────────────────
-sec_num <- sum(c(TRUE, TRUE, TRUE, TRUE, isTRUE(run_motif), isTRUE(run_chromvar))) + 1
-h(2, paste0(sec_num, ". Software Versions"))
+# ─────────────────────────────────────────────────────────────
+# Section: Software Versions
+# ─────────────────────────────────────────────────────────────
+S("Software Versions")
 
-sw_rows <- list(
-  list("R",              r_ver,        "Statistical computing environment"),
-  list("DESeq2",         deseq2_ver,   "Differential accessibility testing"),
-  list("ChIPseeker",     chipseekerv,  "Peak annotation"),
-  list("clusterProfiler",clusterp_ver, "GO and KEGG enrichment analysis"),
-  list("AnnotationDbi",  annodbi_ver,  "Bioconductor annotation interface"),
-  list(organism_db,      orgdb_ver,    paste0("Gene annotation (", species_cap, ")")),
-  list(txdb,             "auto",       paste0("Transcript database (", species_cap, ")")),
-  list("enrichplot",     enrichplot_ver,"Enrichment result visualization"),
-  list("ggplot2",        ggplot2_ver,  "Data visualization"),
-  list("Snakemake",      snakemake_ver,"Workflow management")
-)
+sw_rows <- list()
+
+# nf-core tools (upstream) — top of table
+if (has_nf && !is.null(nf_versions)) {
+  sw_rows <- c(sw_rows, list(
+    list("nf-core/atacseq",   nf_ver("Workflow","nf-core/atacseq"),          "ATAC-seq processing pipeline"),
+    list("Nextflow",           nf_ver("Workflow","Nextflow"),                  "Workflow engine (nf-core)"),
+    list("FastQC",             nf_ver("FASTQC","fastqc"),                      "Read quality control"),
+    list("Trim Galore",        nf_ver("TRIMGALORE","trimgalore"),              "Adapter trimming"),
+    list("BWA",                nf_ver("BWA_MEM","bwa"),                        "Read alignment"),
+    list("SAMtools",           nf_ver("SAMTOOLS_STATS","samtools"),            "SAM/BAM processing"),
+    list("Picard",             nf_ver("PICARD_MARKDUPLICATES","picard"),       "Duplicate marking"),
+    list("MACS2",              nf_ver("MACS2_CALLPEAK","macs2"),               "Peak calling"),
+    list("Subread/featureCounts", nf_ver("SUBREAD_FEATURECOUNTS","subread"),  "Read quantification")
+  ))
+}
+
+# DA pipeline tools
+sw_rows <- c(sw_rows, list(
+  list("R",               r_ver,          "Statistical computing environment"),
+  list("DESeq2",          deseq2_ver,     "Differential accessibility testing"),
+  list("ChIPseeker",      chipseekerv,    "Peak annotation"),
+  list("clusterProfiler", clusterp_ver,   "GO and KEGG enrichment analysis"),
+  list("AnnotationDbi",   annodbi_ver,    "Bioconductor annotation interface"),
+  list(organism_db,       orgdb_ver,      paste0("Gene annotation (", species_cap, ")")),
+  list(txdb,              "auto",         paste0("Transcript database (", species_cap, ")")),
+  list("enrichplot",      enrichplot_ver, "Enrichment result visualization"),
+  list("ggplot2",         ggplot2_ver,    "Data visualization"),
+  list("Snakemake",       snakemake_ver,  "Workflow management (DA pipeline)")
+))
 if (isTRUE(run_chromvar)) {
   sw_rows <- c(sw_rows, list(
-    list("chromVAR",     chromvar_ver,   "TF activity inference"),
-    list("motifmatchr",  motifmatchr_v,  "Motif-to-peak mapping"),
-    list(bsgenome,       "auto",         paste0("Reference genome sequence (", species_cap, ")"))
+    list("chromVAR",    chromvar_ver,  "TF activity inference"),
+    list("motifmatchr", motifmatchr_v, "Motif-to-peak mapping"),
+    list(bsgenome,      "auto",        paste0("Reference genome sequence (", species_cap, ")"))
   ))
 }
 
@@ -351,36 +533,34 @@ p(paste0(
 ))
 blank()
 
-# ── References ─────────────────────────────────────────────────
-h(2, paste0(sec_num + 1, ". References"))
-li(paste0("Love MI, et al. (2014). Moderated estimation of fold change and dispersion for ",
-          "RNA-seq data with DESeq2. *Genome Biology*, 15:550."))
-li(paste0("Wu T, et al. (2021). clusterProfiler 4.0: A universal enrichment tool for interpreting omics data. ",
-          "*Innovation*, 2(3):100141."))
-li(paste0("Yu G, et al. (2015). ChIPseeker: an R/Bioconductor package for ChIP peak annotation, comparison and visualization. ",
-          "*Bioinformatics*, 31(14):2382–2383."))
-li(paste0("Zhu A, et al. (2019). Heavy-tailed prior distributions for sequence count data. ",
-          "*Bioinformatics*, 35(12):2084–2092."))
+# ─────────────────────────────────────────────────────────────
+# Section: References
+# ─────────────────────────────────────────────────────────────
+S("References")
+
+if (has_nf) {
+  li("Ewels PA, et al. (2020). The nf-core framework for community-curated bioinformatics pipelines. *Nature Biotechnology*, 38:276–278.")
+  li("Andrews S. (2010). FastQC: A quality control tool for high throughput sequence data. Available at: https://www.bioinformatics.babraham.ac.uk/projects/fastqc/")
+  li("Martin M. (2011). Cutadapt removes adapter sequences from high-throughput sequencing reads. *EMBnet.journal*, 17(1):10–12.")
+  li("Li H & Durbin R. (2009). Fast and accurate short read alignment with Burrows-Wheeler Aligner. *Bioinformatics*, 25(14):1754–1760.")
+  li("Zhang Y, et al. (2008). Model-based analysis of ChIP-Seq (MACS). *Genome Biology*, 9:R137.")
+  li("Liao Y, et al. (2014). featureCounts: an efficient general purpose program for assigning sequence reads to genomic features. *Bioinformatics*, 30(7):923–930.")
+}
+li("Love MI, et al. (2014). Moderated estimation of fold change and dispersion for RNA-seq data with DESeq2. *Genome Biology*, 15:550.")
+li("Wu T, et al. (2021). clusterProfiler 4.0: A universal enrichment tool for interpreting omics data. *Innovation*, 2(3):100141.")
+li("Yu G, et al. (2015). ChIPseeker: an R/Bioconductor package for ChIP peak annotation, comparison and visualization. *Bioinformatics*, 31(14):2382–2383.")
+li("Zhu A, et al. (2019). Heavy-tailed prior distributions for sequence count data. *Bioinformatics*, 35(12):2084–2092.")
 if (isTRUE(run_motif))
-  li(paste0("Heinz S, et al. (2010). Simple combinations of lineage-determining transcription factors prime cis-regulatory elements. ",
-            "*Molecular Cell*, 38(4):576–589."))
+  li("Heinz S, et al. (2010). Simple combinations of lineage-determining transcription factors prime cis-regulatory elements. *Molecular Cell*, 38(4):576–589.")
 if (isTRUE(run_chromvar))
-  li(paste0("Schep AN, et al. (2017). chromVAR: inferring transcription-factor-associated accessibility from single-cell epigenomic data. ",
-            "*Nature Methods*, 14:975–978."))
-li(paste0("Pagès H, et al. (2023). AnnotationDbi: Manipulation of SQLite-based annotations in Bioconductor. ",
-          "R package version ", annodbi_ver, "."))
-li(paste0("Köster J & Rahmann S. (2012). Snakemake — a scalable bioinformatics workflow engine. ",
-          "*Bioinformatics*, 28(19):2520–2522."))
+  li("Schep AN, et al. (2017). chromVAR: inferring transcription-factor-associated accessibility from single-cell epigenomic data. *Nature Methods*, 14:975–978.")
+li(paste0("Pagès H, et al. (2023). AnnotationDbi: Manipulation of SQLite-based annotations in Bioconductor. R package version ", annodbi_ver, "."))
+li("Köster J & Rahmann S. (2012). Snakemake — a scalable bioinformatics workflow engine. *Bioinformatics*, 28(19):2520–2522.")
 blank()
 
-# ── Appendix: Full Configuration ───────────────────────────────
-h(2, "Appendix: Full Configuration Parameters")
-p(paste0(
-  "The following parameters were specified in the project configuration file ",
-  "(`", basename(opt$config), "`). This appendix provides a complete record for reproducibility."
-))
-blank()
-
+# ─────────────────────────────────────────────────────────────
+# Appendix A: nf-core/atacseq Parameters (conditional)
+# ─────────────────────────────────────────────────────────────
 flatten_yaml <- function(x, prefix = "") {
   rows <- list()
   for (k in names(x)) {
@@ -397,6 +577,26 @@ flatten_yaml <- function(x, prefix = "") {
   rows
 }
 
+if (has_nf && !is.null(nf_params)) {
+  h(2, "Appendix A: nf-core/atacseq Run Parameters")
+  p(paste0(
+    "The following parameters were used for the nf-core/atacseq upstream processing pipeline ",
+    "(`", basename(nf_params_path), "`). This appendix provides a complete record for reproducibility."
+  ))
+  blank()
+  md_table(c("Parameter", "Value"), flatten_yaml(nf_params))
+}
+
+# ─────────────────────────────────────────────────────────────
+# Appendix B: DA Analysis Configuration
+# ─────────────────────────────────────────────────────────────
+appendix_label <- if (has_nf && !is.null(nf_params)) "Appendix B" else "Appendix"
+h(2, paste0(appendix_label, ": DA Analysis Configuration Parameters"))
+p(paste0(
+  "The following parameters were specified in the project configuration file ",
+  "(`", basename(opt$config), "`). This appendix provides a complete record for reproducibility."
+))
+blank()
 md_table(c("Parameter", "Value"), flatten_yaml(cfg))
 
 # ─────────────────────────────────────────────────────────────
@@ -405,4 +605,4 @@ md_table(c("Parameter", "Value"), flatten_yaml(cfg))
 output_path <- opt$output
 if (!dir.exists(dirname(output_path))) dir.create(dirname(output_path), recursive = TRUE)
 writeLines(lines, output_path)
-cat(sprintf("[INFO] Methods section written to: %s\n", output_path))
+cat(sprintf("[INFO] Methods section written to: %s (%d lines)\n", output_path, length(lines)))
