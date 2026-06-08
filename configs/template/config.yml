@@ -9,6 +9,9 @@
 # 분석할 종을 선택합니다: "human" 또는 "mouse"
 species: "mouse"
 
+# ── nf-core/atacseq params (methods section용, 없으면 null) ──────
+nf_params_path: null
+
 # -------------------------
 # File Paths
 # -------------------------
@@ -96,6 +99,28 @@ motif:
   homer_options: "-size 200 -mask"  # -size: peak 크기, -mask: repeat masking
 
 # -------------------------
+# Motif Analysis (MEME-Suite AME, optional)
+# HOMER의 대안 — Fisher's exact test 기반
+# -------------------------
+motif_ame:
+  run_ame: false          # true로 변경 시 MEME AME 실행 (bedtools + meme 설치 필요)
+
+  # JASPAR2020 CORE vertebrates motif 파일 (.meme 포맷)
+  # 다운로드: https://jaspar.elixir.no/download/data/2020/CORE/
+  #   JASPAR2020_CORE_vertebrates_non-redundant_pfms_meme.txt
+  motif_db: ""
+
+  # Reference genome FASTA (bedtools getfasta 입력)
+  # nf-core/atacseq에서 사용한 genome FASTA와 동일해야 함
+  genome_fasta: ""
+
+  # 분석할 DA peak 그룹
+  gene_lists: ["up", "down"]
+
+  # AME 실행 옵션 (--method fisher 권장)
+  ame_options: "--method fisher"
+
+# -------------------------
 # chromVAR (TF activity, optional)
 # -------------------------
 chromvar:
@@ -109,6 +134,43 @@ chromvar:
 
   # 병렬 처리 worker 수 (Linux/WSL에서만 유효, Windows는 자동으로 1로 설정)
   n_workers: 4
+
+# -------------------------
+# TOBIAS TF Footprinting (optional)
+# HOMER/chromVAR보다 한 단계 높은 수준: 실제 TF 결합 여부 정량화
+# 전제 조건: merged_replicate BAM, reference genome FASTA, JASPAR motif 파일
+# -------------------------
+tobias:
+  run_tobias: false       # true로 변경 시 TOBIAS 파이프라인 실행 (conda install -c bioconda tobias)
+
+  # merged_replicate BAM 파일이 있는 디렉토리
+  # nf-core/atacseq 출력: results/bwa/mergedReplicate/
+  bam_dir: ""
+
+  # BAM 파일 접미사 (파일명 = {condition}{bam_suffix})
+  # nf-core 표준: .mRp.clN.sorted.bam
+  bam_suffix: ".mRp.clN.sorted.bam"
+
+  # Reference genome FASTA (FASTA 인덱스 .fai 필요: samtools faidx genome.fa)
+  genome_fasta: ""
+
+  # JASPAR motif 파일 (.jaspar 또는 .meme 포맷)
+  # 다운로드: https://jaspar.elixir.no/download/data/2020/CORE/
+  motif_file: ""
+
+  # 분석할 조건명 목록 (BAM 파일명 접두사와 일치해야 함)
+  # 미설정 시 pairwise_comparisons의 조건을 자동 사용
+  conditions: []
+
+  # consensus peaks BED (미설정 시 최상단 consensus_peaks_path 사용)
+  peaks_bed: null
+
+  # 병렬 처리 worker 수
+  n_cores: 4
+
+  # 후처리 필터링 기준
+  pvalue_cutoff: 0.05     # BINDetect_Sig 필터링 임계값
+  change_cutoff: 0.0      # |footprint_change| 최소값 (0 = 제한 없음)
 
 # -------------------------
 # QC Plots Settings
@@ -167,6 +229,14 @@ go_barplot:
     BP: "#E57373"
     CC: "#64B5F6"
     MF: "#81C784"
+
+# -------------------------
+# BigWig Collection (nf-core output → output 폴더로 symlink)
+# -------------------------
+bigwig:
+  collect: false                  # true로 설정하면 bigWig 파일을 output/bigwig/ 에 symlink
+  merged_replicate_dir: ""        # nf-core results/bwa/merged_replicate/bigwig 경로
+  merged_library_dir:   ""        # nf-core results/bwa/merged_library/bigwig 경로
 
 # -------------------------
 # Export Options

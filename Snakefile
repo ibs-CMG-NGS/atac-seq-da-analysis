@@ -23,10 +23,28 @@ GENE_LISTS  = config["enrichment"]["gene_lists"]          # ["total", "up", "dow
 GO_ONTOS    = config["enrichment"]["go_ontologies"]       # ["BP", "CC", "MF"]
 OUT         = config["output_dir"]
 RUN_MOTIF      = config.get("motif",        {}).get("run_motif",      False)
+RUN_AME        = config.get("motif_ame",    {}).get("run_ame",        False)
 RUN_CHROMVAR   = config.get("chromvar",     {}).get("run_chromvar",   False)
 RUN_SEQVIEWER  = config.get("seqviewer",    {}).get("run_export",     True)
 RUN_OVERLAP    = config.get("peak_overlap", {}).get("run_overlap",    False)
 RUN_TIMECOURSE = config.get("timecourse",   {}).get("run_timecourse", False)
+RUN_BIGWIG     = config.get("bigwig",       {}).get("collect",        False)
+
+# TOBIAS footprinting
+TOBIAS_CFG        = config.get("tobias", {})
+RUN_TOBIAS        = TOBIAS_CFG.get("run_tobias",    False)
+TOBIAS_BAM_DIR    = TOBIAS_CFG.get("bam_dir",       "")
+TOBIAS_BAM_SUFFIX = TOBIAS_CFG.get("bam_suffix",    ".bam")
+TOBIAS_GENOME_FA  = TOBIAS_CFG.get("genome_fasta",  "")
+TOBIAS_MOTIF_FILE = TOBIAS_CFG.get("motif_file",    "")
+TOBIAS_PEAKS      = TOBIAS_CFG.get("peaks_bed")  or config.get("consensus_peaks_path", "")
+TOBIAS_CORES      = TOBIAS_CFG.get("n_cores",       4)
+# conditions: 명시적으로 지정되지 않으면 pairwise_comparisons에서 자동 도출
+TOBIAS_CONDS = TOBIAS_CFG.get("conditions") or (
+    list(dict.fromkeys(
+        c for pair in config["da_analysis"]["pairwise_comparisons"] for c in pair
+    )) if RUN_TOBIAS else []
+)
 
 # ──────────────────────────────────────────────
 # Target rule
@@ -43,9 +61,15 @@ rule all:
         expand("{out}/pairwise/{pair}/.go_barplots_done.flag", out=OUT, pair=PAIRS),
         expand("{out}/pairwise/{pair}/final_da_result.xlsx",   out=OUT, pair=PAIRS),
         expand("{out}/pairwise/{pair}/final_go_result.xlsx",  out=OUT, pair=PAIRS),
-        # Motif (optional)
+        # Motif HOMER (optional)
         expand("{out}/pairwise/{pair}/.motif_done.flag", out=OUT, pair=PAIRS)
             if RUN_MOTIF else [],
+        # Motif AME (optional)
+        expand("{out}/pairwise/{pair}/.motif_ame_done.flag", out=OUT, pair=PAIRS)
+            if RUN_AME else [],
+        # TOBIAS footprinting (optional, per pair)
+        expand("{out}/tobias/{pair}/.tobias_done.flag", out=OUT, pair=PAIRS)
+            if RUN_TOBIAS else [],
         # chromVAR (optional, global)
         expand("{out}/chromvar/.chromvar_done.flag", out=OUT)
             if RUN_CHROMVAR else [],
@@ -61,6 +85,9 @@ rule all:
         # SeqViewer aggregate manifest (optional)
         expand("{out}/seqviewer/seqviewer_manifest.json", out=OUT)
             if RUN_SEQVIEWER else [],
+        # BigWig collection (optional)
+        expand("{out}/bigwig/.bigwig_done.flag", out=OUT)
+            if RUN_BIGWIG else [],
         # Methods section
         expand("{out}/methods_section.md", out=OUT),
         # Summary report
@@ -199,6 +226,121 @@ rule motif_enrichment:
         "Rscript src/analysis/05_motif_analysis.R "
         "{params.config} {params.compare} {params.base} {params.out_dir} "
         "> {log} 2>&1"
+
+
+# ──────────────────────────────────────────────
+# Rule 5b: Motif enrichment (MEME AME, optional)
+# ──────────────────────────────────────────────
+rule motif_ame_enrichment:
+    input:
+        results = "{out}/pairwise/{pair}/final_da_results.csv",
+        peaks   = config["consensus_peaks_path"],
+    output:
+        flag = touch("{out}/pairwise/{pair}/.motif_ame_done.flag"),
+    params:
+        compare = lambda wc: wc.pair.split("_vs_")[0],
+        base    = lambda wc: wc.pair.split("_vs_")[1],
+        out_dir = "{out}/pairwise/{pair}/motif_ame",
+        config  = lambda wildcards: workflow.configfiles[0],
+    log:
+        "{out}/logs/{pair}_motif_ame.log"
+    shell:
+        "Rscript src/analysis/05b_motif_analysis_ame.R "
+        "{params.config} {params.compare} {params.base} {params.out_dir} "
+        "> {log} 2>&1"
+
+
+# ──────────────────────────────────────────────
+# Rule D-1: TOBIAS ATACorrect — Tn5 bias 보정 (조건별 1회)
+# 전제: BAM 인덱스(.bai), genome FASTA 인덱스(.fai) 필요
+# ──────────────────────────────────────────────
+rule tobias_atacorrect:
+    input:
+        bam    = lambda wc: os.path.join(TOBIAS_BAM_DIR,
+                             wc.cond + TOBIAS_BAM_SUFFIX),
+        genome = TOBIAS_GENOME_FA,
+        peaks  = TOBIAS_PEAKS,
+    output:
+        bw = "{out}/tobias/corrected/{cond}_corrected.bw",
+    params:
+        out_dir = "{out}/tobias/corrected",
+        prefix  = "{cond}",
+        cores   = TOBIAS_CORES,
+    log:
+        "{out}/logs/tobias_atacorrect_{cond}.log"
+    shell:
+        "TOBIAS ATACorrect "
+        "--bam {input.bam} "
+        "--genome {input.genome} "
+        "--peaks {input.peaks} "
+        "--outdir {params.out_dir} "
+        "--prefix {params.prefix} "
+        "--cores {params.cores} "
+        "> {log} 2>&1"
+
+
+# ──────────────────────────────────────────────
+# Rule D-2: TOBIAS ScoreBigwig — footprint score 계산 (조건별 1회)
+# ──────────────────────────────────────────────
+rule tobias_scorebigwig:
+    input:
+        bw    = "{out}/tobias/corrected/{cond}_corrected.bw",
+        peaks = TOBIAS_PEAKS,
+    output:
+        bw = "{out}/tobias/footprints/{cond}_footprints.bw",
+    params:
+        out_dir = "{out}/tobias/footprints",
+        prefix  = "{cond}",
+        cores   = TOBIAS_CORES,
+    log:
+        "{out}/logs/tobias_scorebigwig_{cond}.log"
+    shell:
+        "TOBIAS ScoreBigwig "
+        "--signal {input.bw} "
+        "--peaks {input.peaks} "
+        "--outdir {params.out_dir} "
+        "--prefix {params.prefix} "
+        "--cores {params.cores} "
+        "> {log} 2>&1"
+
+
+# ──────────────────────────────────────────────
+# Rule D-3: TOBIAS BINDetect — TF 결합 변화 탐지 (비교군별)
+#           완료 후 tobias_postprocess.R 자동 호출
+# ──────────────────────────────────────────────
+rule tobias_bindetect:
+    input:
+        bw1    = lambda wc: "{out}/tobias/footprints/{cond}_footprints.bw".format(
+                     out=wc.out, cond=wc.pair.split("_vs_")[0]),
+        bw2    = lambda wc: "{out}/tobias/footprints/{cond}_footprints.bw".format(
+                     out=wc.out, cond=wc.pair.split("_vs_")[1]),
+        motif  = TOBIAS_MOTIF_FILE,
+        genome = TOBIAS_GENOME_FA,
+        peaks  = TOBIAS_PEAKS,
+    output:
+        results = "{out}/tobias/{pair}/bindetect_results.txt",
+        flag    = touch("{out}/tobias/{pair}/.tobias_done.flag"),
+    params:
+        compare = lambda wc: wc.pair.split("_vs_")[0],
+        base    = lambda wc: wc.pair.split("_vs_")[1],
+        out_dir = "{out}/tobias/{pair}",
+        cores   = TOBIAS_CORES,
+        config  = lambda wildcards: workflow.configfiles[0],
+    log:
+        "{out}/logs/tobias_bindetect_{pair}.log"
+    shell:
+        "TOBIAS BINDetect "
+        "--bigwig {input.bw1} {input.bw2} "
+        "--signals {params.compare} {params.base} "
+        "--motifs {input.motif} "
+        "--genome {input.genome} "
+        "--peaks {input.peaks} "
+        "--outdir {params.out_dir} "
+        "--cores {params.cores} "
+        "> {log} 2>&1 && "
+        "Rscript src/analysis/tobias_postprocess.R "
+        "{params.config} {params.compare} {params.base} {params.out_dir} "
+        ">> {log} 2>&1"
 
 
 # ──────────────────────────────────────────────
@@ -371,6 +513,40 @@ rule aggregate_seqviewer:
 # ──────────────────────────────────────────────
 # Rule 12: DA Summary HTML report
 # ──────────────────────────────────────────────
+# ──────────────────────────────────────────────
+# Rule: BigWig collection (symlink from nf-core output)
+# ──────────────────────────────────────────────
+rule collect_bigwig:
+    output:
+        flag = "{out}/bigwig/.bigwig_done.flag",
+    params:
+        rep_src = lambda wc: config.get("bigwig", {}).get("merged_replicate_dir", ""),
+        lib_src = lambda wc: config.get("bigwig", {}).get("merged_library_dir",   ""),
+        rep_dst = "{out}/bigwig/merged_replicate",
+        lib_dst = "{out}/bigwig/merged_library",
+    shell:
+        """
+        mkdir -p {params.rep_dst} {params.lib_dst}
+        if [ -n "{params.rep_src}" ] && [ -d "{params.rep_src}" ]; then
+            find "{params.rep_src}" -maxdepth 1 -name "*.bigWig" | while read f; do
+                ln -sf "$f" "{params.rep_dst}/$(basename $f)"
+            done
+            echo "merged_replicate: $(ls {params.rep_dst}/*.bigWig 2>/dev/null | wc -l) files linked"
+        else
+            echo "merged_replicate_dir not set or not found — skipped"
+        fi
+        if [ -n "{params.lib_src}" ] && [ -d "{params.lib_src}" ]; then
+            find "{params.lib_src}" -maxdepth 1 -name "*.bigWig" | while read f; do
+                ln -sf "$f" "{params.lib_dst}/$(basename $f)"
+            done
+            echo "merged_library: $(ls {params.lib_dst}/*.bigWig 2>/dev/null | wc -l) files linked"
+        else
+            echo "merged_library_dir not set or not found — skipped"
+        fi
+        touch {output.flag}
+        """
+
+
 rule generate_summary_report:
     input:
         # DA results + volcano plots for all pairs
@@ -386,6 +562,8 @@ rule generate_summary_report:
             if RUN_OVERLAP else [],
         expand("{out}/timecourse/.timecourse_done.flag", out=OUT)
             if RUN_TIMECOURSE else [],
+        expand("{out}/tobias/{pair}/.tobias_done.flag", out=OUT, pair=PAIRS)
+            if RUN_TOBIAS else [],
     output:
         html = "{out}/summary_report.html",
     params:

@@ -21,6 +21,9 @@ suppressPackageStartupMessages({
 
 `%||%` <- function(x, y) if (is.null(x)) y else x
 
+source("src/utils/motif_export.R")   # collect_motif_results()
+source("src/utils/tobias_export.R")  # read_bindetect()
+
 # ─────────────────────────────────────────────────────────────
 # 1. 인자 파싱
 # ─────────────────────────────────────────────────────────────
@@ -81,9 +84,11 @@ write_parquet_dataset <- function(df, alias, datasets_dir) {
 # ─────────────────────────────────────────────────────────────
 # 2. DA 결과 → parquet
 # ─────────────────────────────────────────────────────────────
-# 입력: final_da_summary.xlsx (DA_Results 시트) 또는 final_da_results.csv
-# RNA-seq의 DE_Results 시트와 동일한 컬럼 규격으로 표준화:
-#   base_mean, log2fc, lfcse, adj_pvalue, peak_id, nearest_gene, annotation
+# 입력: final_da_result.xlsx (DA_Results 시트, annotation 포함) 또는 final_da_results.csv (fallback)
+# ※ final_da_result.xlsx 는 03_peak_annotation_go.R 이 생성하는 annotation join 결과:
+#   peak_id | chr | start | end | gene_name | gene_id | annotation |
+#   distance_to_tss | baseMean | log2FoldChange | lfcSE | pvalue | padj | direction
+# ※ CSV fallback 시 annotation 컬럼 없음 → nearest_gene 등이 parquet에 누락됨 (경고 출력)
 
 da_xlsx <- file.path(pair_output_dir, "final_da_result.xlsx")
 da_csv  <- file.path(pair_output_dir, "final_da_results.csv")
@@ -91,7 +96,7 @@ da_csv  <- file.path(pair_output_dir, "final_da_results.csv")
 if (file.exists(da_xlsx)) {
   da_raw <- tryCatch(
     read.xlsx(da_xlsx, sheet = "DA_Results", check.names = FALSE),
-    error = function(e) NULL
+    error = function(e) { cat("[WARN] Failed to read xlsx:", e$message, "\n"); NULL }
   )
 } else {
   da_raw <- NULL
@@ -100,25 +105,33 @@ if (file.exists(da_xlsx)) {
 # xlsx가 없거나 비어있으면 CSV fallback
 if (is.null(da_raw) || nrow(da_raw) == 0) {
   if (!file.exists(da_csv)) stop(paste("DA results not found:", da_csv))
+  cat("[WARN] final_da_result.xlsx not found or empty — falling back to CSV.\n")
+  cat("[WARN] Annotation columns (nearest_gene, chromosome, annotation, distance_to_tss)\n")
+  cat("[WARN] will be MISSING from parquet. Run 03_peak_annotation_go.R first.\n")
   da_raw <- read.csv(da_csv, check.names = FALSE)
 }
 
-# ── 컬럼 표준화 (RNA-seq 규격과 통일) ──────────────────────
-# RNA-seq:  gene_id, symbol, baseMean, log2FoldChange, lfcSE, padj, ...sample counts
-# ATAC-seq: peak_id, nearest_gene, annotation, baseMean, log2FoldChange, lfcSE, padj
+# ── 컬럼 표준화 ─────────────────────────────────────────────
+# SeqViewer ATACSeqLoader 스키마 기준:
+#   nearest_gene   ← gene_name    (RNA-seq과의 JOIN key — 핵심)
+#   chromosome     ← chr
+#   peak_start     ← start
+#   peak_end       ← end
+#   gene_id, annotation, distance_to_tss 는 원본 이름 유지
+#   DESeq2 통계: baseMean→base_mean, log2FoldChange→log2fc, lfcSE→lfcse, padj→adj_pvalue
 
 da_std <- da_raw %>%
   rename(any_of(c(
-    base_mean    = "baseMean",
-    log2fc       = "log2FoldChange",
-    lfcse        = "lfcSE",
-    adj_pvalue   = "padj",
-    nearest_gene = "SYMBOL",         # ChIPseeker 출력
-    nearest_gene = "geneSymbol",
-    annotation   = "annotation",
-    peak_chr     = "Chr",
-    peak_start   = "Start",
-    peak_end     = "End"
+    base_mean      = "baseMean",
+    log2fc         = "log2FoldChange",
+    lfcse          = "lfcSE",
+    adj_pvalue     = "padj",
+    # annotation 컬럼 표준화 (SeqViewer 스키마)
+    nearest_gene   = "gene_name",       # RNA-seq JOIN key
+    chromosome     = "chr",
+    peak_start     = "start",
+    peak_end       = "end"
+    # gene_id, annotation, distance_to_tss 는 원본 이름 유지
   )))
 
 # peak_id 컬럼 보장
@@ -126,9 +139,26 @@ if (!"peak_id" %in% colnames(da_std) && "Geneid" %in% colnames(da_std)) {
   da_std <- da_std %>% rename(peak_id = Geneid)
 }
 
-# nearest_gene 없으면 peak_id 사용
-if (!"nearest_gene" %in% colnames(da_std)) {
-  da_std$nearest_gene <- da_std$peak_id %||% ""
+# annotation 컬럼 포함 여부 확인 및 경고
+annotation_cols <- c("nearest_gene", "chromosome", "annotation", "distance_to_tss", "gene_id")
+missing_ann     <- annotation_cols[!annotation_cols %in% colnames(da_std)]
+if (length(missing_ann) > 0) {
+  cat(sprintf("[WARN] Annotation columns missing from parquet: %s\n",
+              paste(missing_ann, collapse = ", ")))
+  cat("[WARN] MultiOmicsIntegrator RNA+ATAC matching will not work correctly.\n")
+} else {
+  # nearest_gene이 peak_id와 동일한지 체크 (이전 버그 탐지)
+  if ("nearest_gene" %in% colnames(da_std) && "peak_id" %in% colnames(da_std)) {
+    n_bad <- sum(da_std$nearest_gene == da_std$peak_id, na.rm = TRUE)
+    if (n_bad == nrow(da_std)) {
+      stop("[ERROR] nearest_gene equals peak_id for all rows — gene_name mapping failed.")
+    }
+  }
+  cat(sprintf("Annotation columns present: %s\n", paste(annotation_cols, collapse = ", ")))
+  if ("nearest_gene" %in% colnames(da_std)) {
+    cat(sprintf("nearest_gene sample: %s\n",
+                paste(head(da_std$nearest_gene[!is.na(da_std$nearest_gene)], 5), collapse = ", ")))
+  }
 }
 
 # baseMean = 0 또는 NA 제거 (통계값 전부 NA)
@@ -250,9 +280,169 @@ if (file.exists(go_xlsx)) {
 }
 
 # ─────────────────────────────────────────────────────────────
-# 4. staging JSON 저장 (RNA-seq와 동일 구조)
+# 4. Motif Enrichment → parquet (HOMER / AME, 존재 시)
 # ─────────────────────────────────────────────────────────────
-all_entries  <- c(list(da_entry), go_entries)
+motif_entries <- list()
+
+run_motif  <- config$motif$run_motif     %||% FALSE
+run_ame    <- config$motif_ame$run_ame   %||% FALSE
+
+if (run_motif || run_ame) {
+  gene_lists_motif <- unique(c(
+    if (run_motif) config$motif$gene_lists    %||% c("up", "down") else character(0),
+    if (run_ame)   config$motif_ame$gene_lists %||% c("up", "down") else character(0)
+  ))
+
+  motif_combined <- collect_motif_results(
+    homer_dir  = if (run_motif) file.path(pair_output_dir, "motif")     else NULL,
+    ame_dir    = if (run_ame)   file.path(pair_output_dir, "motif_ame") else NULL,
+    gene_lists = gene_lists_motif
+  )
+
+  if (!is.null(motif_combined) && nrow(motif_combined) > 0) {
+    motif_alias <- paste(condition, "Motif")
+    motif_info  <- write_parquet_dataset(motif_combined, motif_alias, datasets_dir)
+    tools_used  <- paste(sort(unique(motif_combined$tool)), collapse = "+")
+
+    motif_entries[[1]] <- list(
+      dataset_id           = motif_info$uid,
+      alias                = motif_alias,
+      original_filename    = motif_info$filename,
+      dataset_type         = "motif_enrichment",
+      assay_type           = "atac-seq",
+      experiment_condition = condition,
+      organism             = organism,
+      cell_type            = "",
+      tissue               = "",
+      timepoint            = "",
+      row_count            = nrow(motif_combined),
+      peak_count           = 0L,
+      significant_peaks    = 0L,
+      import_date          = format(Sys.time(), "%Y-%m-%dT%H:%M:%S"),
+      file_path            = motif_info$filename,
+      notes                = sprintf("Tools: %s; Directions: %s",
+                                     tools_used,
+                                     paste(sort(unique(motif_combined$direction)), collapse = "+")),
+      tags                 = as.list(c("Motif", "ATAC", compare_group, base_group,
+                                       sort(unique(motif_combined$tool))))
+    )
+    cat(sprintf("Motif parquet saved: %s (%d entries, tools: %s)\n",
+                motif_info$filename, nrow(motif_combined), tools_used))
+  }
+}
+
+# ─────────────────────────────────────────────────────────────
+# 5. chromVAR Differential TF → parquet (존재 시)
+# ─────────────────────────────────────────────────────────────
+chromvar_entries <- list()
+
+if (config$chromvar$run_chromvar %||% FALSE) {
+  diff_tf_csv <- file.path(output_dir, "chromvar", "differential_tf",
+                           paste0(pair_label, "_diff_tf.csv"))
+
+  if (file.exists(diff_tf_csv)) {
+    cv_raw <- tryCatch(
+      read.csv(diff_tf_csv, check.names = FALSE),
+      error = function(e) { cat("[WARN] chromVAR diff TF CSV 읽기 실패:", e$message, "\n"); NULL }
+    )
+
+    if (!is.null(cv_raw) && nrow(cv_raw) > 0) {
+      # SeqViewer chromvar_diff_tf 표준 컬럼으로 변환
+      cv_std <- cv_raw %>%
+        rename(any_of(c(
+          tf_name             = "motif",
+          delta_zscore        = "delta",
+          mean_zscore_compare = "mean_compare",
+          mean_zscore_base    = "mean_base"
+        )))
+
+      chromvar_alias <- paste(condition, "chromVAR DiffTF")
+      chromvar_info  <- write_parquet_dataset(cv_std, chromvar_alias, datasets_dir)
+      n_sig_cv <- sum(!is.na(cv_std$padj) & cv_std$padj < padj_cut, na.rm = TRUE)
+
+      chromvar_entries[[1]] <- list(
+        dataset_id           = chromvar_info$uid,
+        alias                = chromvar_alias,
+        original_filename    = chromvar_info$filename,
+        dataset_type         = "chromvar_diff_tf",
+        assay_type           = "atac-seq",
+        experiment_condition = condition,
+        organism             = organism,
+        cell_type            = "",
+        tissue               = "",
+        timepoint            = "",
+        row_count            = nrow(cv_std),
+        peak_count           = 0L,
+        significant_peaks    = n_sig_cv,
+        padj_cutoff          = padj_cut,
+        log2fc_cutoff        = 0,
+        import_date          = format(Sys.time(), "%Y-%m-%dT%H:%M:%S"),
+        file_path            = chromvar_info$filename,
+        notes                = "chromVAR Wilcoxon differential TF activity (JASPAR2020)",
+        tags                 = as.list(c("chromVAR", "TF", "ATAC", compare_group, base_group))
+      )
+      cat(sprintf("chromVAR DiffTF parquet saved: %s (%d TFs, %d sig)\n",
+                  chromvar_info$filename, nrow(cv_std), n_sig_cv))
+    }
+  } else {
+    cat(sprintf("[INFO] chromVAR diff TF CSV 없음 — 건너뜀: %s\n", basename(diff_tf_csv)))
+  }
+}
+
+# ─────────────────────────────────────────────────────────────
+# 6. TOBIAS tf_footprint → parquet (존재 시)
+# ─────────────────────────────────────────────────────────────
+tobias_entries <- list()
+
+if (config$tobias$run_tobias %||% FALSE) {
+  bindetect_txt <- file.path(output_dir, "tobias", pair_label, "bindetect_results.txt")
+
+  if (file.exists(bindetect_txt)) {
+    tobias_std <- read_bindetect(bindetect_txt, compare_group, base_group)
+
+    if (!is.null(tobias_std) && nrow(tobias_std) > 0) {
+      tobias_alias <- paste(condition, "TOBIAS Footprint")
+      tobias_info  <- write_parquet_dataset(tobias_std, tobias_alias, datasets_dir)
+      tb_pval_cut  <- config$tobias$pvalue_cutoff %||% 0.05
+      n_sig_tb     <- sum(!is.na(tobias_std$footprint_pvalue) &
+                          tobias_std$footprint_pvalue < tb_pval_cut, na.rm = TRUE)
+
+      tobias_entries[[1]] <- list(
+        dataset_id           = tobias_info$uid,
+        alias                = tobias_alias,
+        original_filename    = tobias_info$filename,
+        dataset_type         = "tf_footprint",
+        assay_type           = "atac-seq",
+        experiment_condition = condition,
+        organism             = organism,
+        cell_type            = "",
+        tissue               = "",
+        timepoint            = "",
+        row_count            = nrow(tobias_std),
+        peak_count           = 0L,
+        significant_peaks    = n_sig_tb,
+        padj_cutoff          = tb_pval_cut,
+        log2fc_cutoff        = 0,
+        import_date          = format(Sys.time(), "%Y-%m-%dT%H:%M:%S"),
+        file_path            = tobias_info$filename,
+        notes                = "TOBIAS BINDetect TF footprinting (Tn5-bias corrected)",
+        tags                 = as.list(c("TOBIAS", "Footprint", "TF", "ATAC",
+                                         compare_group, base_group))
+      )
+      cat(sprintf("TOBIAS footprint parquet saved: %s (%d TFs, %d sig)\n",
+                  tobias_info$filename, nrow(tobias_std), n_sig_tb))
+    }
+  } else {
+    cat(sprintf("[INFO] TOBIAS bindetect_results.txt 없음 — 건너뜀: %s\n",
+                file.path("tobias", pair_label)))
+  }
+}
+
+# ─────────────────────────────────────────────────────────────
+# 7. staging JSON 저장 (RNA-seq와 동일 구조)
+# ─────────────────────────────────────────────────────────────
+all_entries  <- c(list(da_entry), go_entries,
+                  motif_entries, chromvar_entries, tobias_entries)
 staging_path <- file.path(staging_dir, paste0(pair_label, "_entries.json"))
 write_json(all_entries, staging_path, pretty = TRUE, auto_unbox = TRUE)
 cat(sprintf("Staging JSON saved: %s (%d entries)\n",

@@ -19,8 +19,10 @@ suppressPackageStartupMessages({
   library(dplyr)
   library(tibble)
   library(ggplot2)
+  library(ggrepel)
   library(pheatmap)
   library(RColorBrewer)
+  library(openxlsx)
 })
 
 source("src/utils/load_data.R")
@@ -173,8 +175,33 @@ pheatmap(heat_mat,
 dev.off()
 message("TF deviation heatmap 저장 완료")
 
+# ── Group-mean heatmap (조건별 평균 deviation score) ──────────
+message("Group-mean heatmap 생성 중...")
+group_mean_mat <- sapply(cond_levels, function(cond) {
+  samp_idx <- which(metadata[colnames(z_mat), group_var] == cond)
+  rowMeans(z_mat[top_motifs, samp_idx, drop = FALSE], na.rm = TRUE)
+})
+colnames(group_mean_mat) <- cond_levels
+
+png(file.path(output_dir, "tf_activity_heatmap_by_group.png"),
+    width  = max(600, n_grp * 80 + 350),
+    height = max(600, top_tfs_n * 22),
+    res    = 120)
+pheatmap(group_mean_mat,
+         scale         = "row",
+         cluster_cols  = FALSE,
+         show_rownames = TRUE,
+         fontsize_row  = 8,
+         fontsize      = 10,
+         color         = colorRampPalette(rev(brewer.pal(11, "RdBu")))(100),
+         main = sprintf("TF Activity — Group Means (top %d TFs)", top_tfs_n))
+dev.off()
+message("Group-mean heatmap 저장 완료")
+
 # ── Pairwise differential TF activity ─────────────────────────
 message("\n=== Pairwise Differential TF Analysis ===")
+diff_results <- list()   # 나중에 Excel 요약에 사용
+
 for (pair in pairs) {
   compare_group <- pair[[1]]
   base_group    <- pair[[2]]
@@ -214,6 +241,8 @@ for (pair in pairs) {
   n_sig <- sum(!is.na(diff_df$padj) & diff_df$padj < padj_cutoff)
   message(sprintf("    저장: %s (significant: %d)", basename(out_csv), n_sig))
 
+  diff_results[[pair_name]] <- diff_df   # Excel 요약용 수집
+
   # Top differential TF barplot
   top_diff <- diff_df %>%
     filter(!is.na(padj)) %>%
@@ -234,6 +263,88 @@ for (pair in pairs) {
                          sprintf("%s_diff_tf_plot.png", pair_name))
     ggsave(out_png, p_diff, width = 8, height = max(4, nrow(top_diff) * 0.35), dpi = 150)
   }
+
+  # Volcano plot: delta z-score vs -log10(padj)
+  plot_vol <- diff_df %>% filter(!is.na(padj))
+  if (nrow(plot_vol) > 0) {
+    sig_tfs <- plot_vol %>% filter(padj < padj_cutoff)
+    p_vol <- ggplot(plot_vol,
+                    aes(x = delta, y = -log10(pmax(padj, 1e-300)))) +
+      geom_point(aes(color = padj < padj_cutoff), size = 1.5, alpha = 0.7) +
+      geom_text_repel(data = sig_tfs,
+                      aes(label = motif), size = 3, max.overlaps = 20,
+                      show.legend = FALSE) +
+      scale_color_manual(values = c("FALSE" = "grey70", "TRUE" = "#E57373"),
+                         labels = c("ns", sprintf("padj < %.2f", padj_cutoff)),
+                         name   = NULL) +
+      geom_vline(xintercept = 0, linetype = "dashed", alpha = 0.4) +
+      geom_hline(yintercept = -log10(padj_cutoff), linetype = "dashed",
+                 color = "red", alpha = 0.4) +
+      labs(title    = sprintf("chromVAR Differential TF: %s", pair_name),
+           subtitle = sprintf("%d significant TFs (padj < %.2f)", n_sig, padj_cutoff),
+           x        = "Delta Z-score (compare - base)",
+           y        = bquote(-log[10](padj))) +
+      theme_bw(base_size = 11) +
+      theme(plot.title = element_text(face = "bold"), legend.position = "bottom")
+    out_vol <- file.path(output_dir, "differential_tf",
+                         sprintf("%s_diff_tf_volcano.png", pair_name))
+    ggsave(out_vol, p_vol, width = 8, height = 7, dpi = 150)
+    message(sprintf("    Volcano plot 저장: %s", basename(out_vol)))
+  }
 }
+
+# ── Excel 요약 ─────────────────────────────────────────────────
+message("\n=== chromVAR Excel 요약 생성 ===")
+
+wb <- createWorkbook()
+
+# TF_Variability 시트
+addWorksheet(wb, "TF_Variability")
+writeData(wb, "TF_Variability",
+          var_df %>%
+            mutate(rank = seq_len(nrow(.))) %>%
+            select(rank, motif, variability))
+
+# 비교군별 DiffTF 시트 (유의한 TF만, padj < cutoff)
+for (pn in names(diff_results)) {
+  df   <- diff_results[[pn]]
+  sig  <- df %>% filter(!is.na(padj) & padj < padj_cutoff) %>%
+    mutate(direction = ifelse(delta > 0, "UP", "DOWN")) %>%
+    select(motif, direction, delta, mean_compare, mean_base, p_value, padj)
+  sheet <- substr(pn, 1, 31)   # Excel 시트명 31자 제한
+  addWorksheet(wb, sheet)
+  writeData(wb, sheet, sig)
+}
+
+# DiffTF_Summary 시트: 비교군 간 공통/특이 TF
+if (length(diff_results) > 1) {
+  sig_per_pair <- lapply(names(diff_results), function(pn) {
+    df <- diff_results[[pn]]
+    df %>%
+      filter(!is.na(padj) & padj < padj_cutoff) %>%
+      mutate(direction = ifelse(delta > 0, "UP", "DOWN")) %>%
+      select(motif, direction)
+  })
+  names(sig_per_pair) <- names(diff_results)
+
+  all_tfs <- unique(unlist(lapply(sig_per_pair, `[[`, "motif")))
+  if (length(all_tfs) > 0) {
+    summary_df <- data.frame(motif = all_tfs, stringsAsFactors = FALSE)
+    for (pn in names(sig_per_pair)) {
+      col_name <- substr(pn, 1, 31)
+      tf_dir   <- sig_per_pair[[pn]]
+      summary_df[[col_name]] <- tf_dir$direction[match(summary_df$motif, tf_dir$motif)]
+    }
+    summary_df$n_pairs <- rowSums(!is.na(summary_df[, -1, drop = FALSE]))
+    summary_df <- summary_df %>% arrange(desc(n_pairs))
+
+    addWorksheet(wb, "DiffTF_Summary")
+    writeData(wb, "DiffTF_Summary", summary_df)
+  }
+}
+
+excel_path <- file.path(output_dir, "chromvar_summary.xlsx")
+saveWorkbook(wb, excel_path, overwrite = TRUE)
+message(sprintf("chromVAR Excel 저장: %s", excel_path))
 
 message(sprintf("\nchromVAR 분석 완료. 출력: %s", output_dir))
