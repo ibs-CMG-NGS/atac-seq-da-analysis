@@ -5,6 +5,14 @@ nf-core/atacseq (2차 분석) 출력을 입력으로 받아 DA 분석 → 피크
 
 RNA-Seq_DE_GO_analysis 파이프라인과 동일한 Snakemake 구조를 채택합니다.
 
+## 적용 프로젝트
+
+| 프로젝트 | 종 | 비교군 수 | 비고 |
+|----------|----|:---------:|------|
+| 2026-ben-mouse-atac | Mouse (mm10) | 5 | 3H/6H/1D/2D/3D vs CONTROL |
+| 2025-ljh-hiy-mouse-atac | Mouse (mm10) | 4 | Acute 1D/3D, Chronic 100/200uM vs Control |
+| 2026-pym-mouse-atac | Mouse (mm10) | 3 | GABA/H2O2_1uM/H2O2_10uM vs Veh |
+
 ---
 
 ## 분석 흐름
@@ -150,6 +158,24 @@ snakemake output/pairwise/100uM_vs_CONTROL/final_da_results.csv \
 
 ## 선택 분석 상세
 
+### HOMER Motif Enrichment
+
+`run_motif: true` 설정 시 DA peaks에 대해 `findMotifsGenome.pl`을 실행합니다.
+
+- **입력**: 유의한 DA peaks (padj, LFC cutoff 필터 후) BED + consensus peaks BED (background)
+- **방법**: `findMotifsGenome.pl {peaks}.bed {genome} {out_dir} -size 200 -mask -bg {consensus}.bed`
+- **출력**:
+  - `motif/{up|down}/knownResults.txt` — Known motif 전체 결과 (473 motifs 기준)
+  - `motif/{up|down}/homerResults.html` — De novo motif 결과
+  - `top_known_motifs_{up|down}.csv` — 상위 20개 CSV
+  - `motif_enrichment_summary.xlsx` — Known+Denovo 전체 Excel (시트별 방향 구분)
+  - `motif_barplot_{up|down}.png` — `-log10(p-value)` 기준 상위 TF 막대 그래프
+  - `motif_comparison_dotplot.png` — UP vs DOWN 비교 dotplot
+
+> **피크 수 부족 시**: HOMER 실행은 되나 q-value > 1 (p-value ~ 1e-1)이면 결과가 비어있을 수 있습니다. DA peaks이 0개이면 자동으로 건너뜁니다.
+
+> **genome 사전 설치 필요**: `perl $(which configureHomer.pl) -install mm10`
+
 ### chromVAR (TF Activity)
 
 `run_chromvar: true` 설정 시 전체 샘플에 대해 한 번 실행됩니다.
@@ -233,9 +259,15 @@ output/{project}/
 │       ├── kegg_enrichment_{geneset}.csv
 │       ├── go_barplot_{onto}_combined.png
 │       ├── motif/                          # [run_motif: true]
-│       │   ├── up/knownResults.html
-│       │   ├── up/homerResults.html
-│       │   └── top_known_motifs_up.csv
+│       │   ├── {up|down}/
+│       │   │   ├── knownResults.txt       # Known motif 전체 결과
+│       │   │   ├── knownResults.html
+│       │   │   ├── homerResults.html      # De novo motif
+│       │   │   └── motifFindingParameters.txt
+│       │   ├── top_known_motifs_{up|down}.csv   # 상위 20개 CSV
+│       │   ├── motif_enrichment_summary.xlsx    # Known+Denovo 전체 Excel
+│       │   ├── motif_barplot_{up|down}.png
+│       │   └── motif_comparison_dotplot.png
 │       └── final_da_summary.xlsx
 │
 ├── chromvar/                               # [run_chromvar: true] 전체 샘플 기준 1회

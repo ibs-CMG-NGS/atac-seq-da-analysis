@@ -16,6 +16,20 @@
 
 ---
 
+## Part 0. 프로젝트별 분석 실행 현황
+
+| 프로젝트 | 비교군 | DA | GO/KEGG | HOMER Motif | chromVAR | Overlap | Timecourse |
+|----------|--------|:--:|:-------:|:-----------:|:--------:|:-------:|:----------:|
+| 2026-ben-mouse-atac | 5개 (3H/6H/1D/2D/3D vs CONTROL) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 2025-ljh-hiy-mouse-atac | 4개 (Acute 1D/3D, Chronic 100/200uM vs Control) | ✅ | ✅ | ⚠️ peaks 부족 | ✅ | ✅ | ✅ |
+| 2026-pym-mouse-atac | 3개 (GABA/H2O2_1uM/H2O2_10uM vs Veh) | ✅ | ✅ | ⚠️ DA peaks 없음 | ✅ | ✅ | — |
+
+> **ben HOMER**: 2026-06-10 `comment.char` 버그 수정 후 5개 비교군 전체 재실행 완료.  
+> **ljh-hiy HOMER**: peaks 부족으로 knownResults 없음 (최대 down=35). `.motif_done.flag` 생성으로 output structure 일치.  
+> **pym HOMER**: DA peaks 자체가 0개 (padj<0.05 기준). `.motif_done.flag` 생성으로 output structure 일치.
+
+---
+
 ## Part 1. 현재 지원하는 분석 (완성 수준 점검)
 
 ### ✅ 완성된 분석
@@ -29,12 +43,7 @@
 | Multi-comparison Peak Overlap | UpSet, Venn | `peak_membership_matrix.csv`, `upset_plot.png` |
 | Time-course Clustering | Z-score K-means | `da_peaks_temporal_clusters.csv`, trend plots |
 | chromVAR TF Activity | JASPAR2020, Wilcoxon | `tf_variability.csv`, `differential_tf/{pair}_diff_tf.csv` |
-
-### ⚠️ 구현은 있으나 실제 동작하지 않는 분석
-
-| 분석 | 문제 |
-|------|------|
-| HOMER Motif Enrichment | peak_id 형식 불일치 버그로 BED 변환 실패 → HOMER 미실행 |
+| HOMER Motif Enrichment | findMotifsGenome.pl | `knownResults.txt`, `top_known_motifs_{dir}.csv`, `motif_enrichment_summary.xlsx`, barplot/dotplot PNG |
 
 ---
 
@@ -44,38 +53,24 @@ ATAC-seq downstream 분석에서 고영향 저널이 요구하는 수준을 기�
 
 ---
 
-### [A] TF Motif Enrichment — HOMER 수정 및 완성
+### [A] TF Motif Enrichment — HOMER ✅ 완성
 
 **분석 목적**  
 DA peak에 어떤 TF binding motif가 통계적으로 enriched 되어 있는지 파악한다. chromatin이 열린 영역에서 어떤 TF가 작동했는가를 설명하는 핵심 분석으로, 리뷰어가 거의 필수적으로 요구한다.
 
-**현황**  
-`05_motif_analysis.R`과 Snakemake rule은 존재하지만 동작하지 않는다. 원인은 `peaks_to_bed()` 함수가 peak_id를 `chr:start-end` 형식으로 파싱하려 하지만, 실제 peak_id는 nf-core/atacseq의 `Interval_XXXXX` 형식이기 때문이다. BED 변환이 실패하므로 HOMER가 실행되지 않고, `.motif_done.flag`만 생성된다.
+**현황**: 완성. 2026-06-10 기준 두 가지 버그가 수정되어 정상 동작 중.
 
-**우선순위**: ★★★ | **난이도**: ★☆☆ | **예상 공수**: 1일
-
-#### A-1. 버그 수정 — `peaks_to_bed()` 재작성
+#### ~~A-1. 버그 수정 — `peaks_to_bed()` 재작성~~ ✅ 완료
 
 수정 파일: `src/analysis/05_motif_analysis.R`
 
-현재 문제 코드:
-```r
-# peak_id = "Interval_40044" 인데 chr:start-end로 파싱 시도 → 실패
-parts <- strsplit(peak_ids, "[:-]")
-```
+peak_id `Interval_XXXXX` 형식을 `chr:start-end`로 파싱하던 버그를 consensus peaks BED 파일 역조회 방식으로 수정. BED 변환 및 HOMER 실행 정상화.
 
-수정 방향: consensus peaks BED 파일의 4번째 컬럼(peak_id)을 기준으로 좌표를 역조회하여 BED 생성.
+#### 추가 버그 수정 — `read_homer_tsv()` comment.char ✅ 완료 (2026-06-10)
 
-```
-입력 (consensus_peaks.bed):
-  chr1  100000  100500  Interval_40044  .  .
+수정 파일: `src/analysis/05_motif_analysis.R`
 
-수정된 peaks_to_bed() 처리:
-  1. BED 파일 전체 로드
-  2. 4번째 컬럼(peak_id)과 DA peak 목록을 매칭
-  3. 매칭된 행을 BED 형식으로 저장
-  4. 매칭 실패한 peak_id 수를 경고로 출력
-```
+R `read.table()` 기본값 `comment.char = "#"`로 인해 knownResults.txt 헤더의 `# of Target Sequences...` 컬럼명이 주석 처리되어 파싱 실패. `comment.char = ""`를 명시적으로 추가하여 수정. 이 버그로 인해 HOMER 실행 자체는 성공했으나 결과 수집/Excel/시각화가 모두 생략되고 있었음.
 
 #### A-2. HOMER 분석 출력 항목 확인 및 정리
 
@@ -101,7 +96,7 @@ Motif Name | Consensus | P-value | Log P-value | q-value(Benjamini)
 
 현재 파이프라인은 상위 20개 motif를 `top_known_motifs_{geneset}.csv`로 저장하고 있다. 이것으로는 부족하므로 아래 항목을 추가한다.
 
-#### A-3. Excel 요약 추가 (신규)
+#### A-3. Excel 요약 ✅ 완료
 
 파일: `motif/motif_enrichment_summary.xlsx`
 
@@ -113,17 +108,11 @@ Motif Name | Consensus | P-value | Log P-value | q-value(Benjamini)
 | `Denovo_UP` | UP peak de novo motif |
 | `Denovo_DOWN` | DOWN peak de novo motif |
 
-구현 위치: `05_motif_analysis.R` 결과 요약 섹션 (openxlsx)
-
-#### A-4. 시각화 추가 (신규)
-
-현재 HOMER는 HTML 파일만 생성하고 R 기반 시각화가 없다. 다음을 추가한다:
+#### A-4. 시각화 ✅ 완료
 
 - **`motif_barplot_up.png`**: UP peak 상위 20개 TF를 `-log10(p-value)` 기준 가로 막대 그래프
 - **`motif_barplot_down.png`**: DOWN peak 동일
-- **`motif_comparison_dotplot.png`**: UP vs DOWN에서 공통/특이 TF 비교 (x: target%, y: -log10(p-value), color: UP/DOWN)
-
-구현 위치: `05_motif_analysis.R` 시각화 섹션 (ggplot2)
+- **`motif_comparison_dotplot.png`**: UP vs DOWN 공통/특이 TF 비교 (x: target%, y: -log10(p-value), color: UP/DOWN)
 
 ---
 
@@ -357,17 +346,18 @@ cond2_bound      ← {cond2}_bound
 
 ## 전체 작업 우선순위
 
-| 순서 | Task | Part | 우선순위 | 난이도 | 공수 | 전제 조건 |
-|------|------|------|----------|--------|------|-----------|
-| 1 | HOMER `peaks_to_bed()` 버그 수정 | 1 | ★★★ | ★☆☆ | 0.5일 | — |
-| 2 | HOMER Excel 요약 + 시각화 추가 | 1 | ★★★ | ★☆☆ | 0.5일 | Task 1 |
-| 3 | chromVAR Excel 요약 + 시각화 보완 | 1 | ★★★ | ★☆☆ | 1일 | — |
-| 4 | AME 지원 추가 (스크립트 + Excel + 시각화) | 1 | ★★☆ | ★★☆ | 2일 | MEME 설치 |
-| 5 | TOBIAS 파이프라인 (rule + Excel + 시각화) | 1 | ★★☆ | ★★★ | 3~5일 | BAM, TOBIAS 설치 |
-| 6 | motif_enrichment parquet (HOMER/AME) | 2 | ★★☆ | ★☆☆ | 1일 | Task 2 또는 4 |
-| 7 | chromvar_diff_tf parquet | 2 | ★★☆ | ★☆☆ | 0.5일 | Task 3 |
-| 8 | tf_footprint parquet (TOBIAS) | 2 | ★★☆ | ★☆☆ | 0.5일 | Task 5 |
-| 9 | Peak-Gene 상관 분석 | 1 | ★☆☆ | ★★★ | 3~5일 | 샘플 조건 확인 후 |
+| 순서 | Task | Part | 우선순위 | 난이도 | 공수 | 상태 |
+|------|------|------|----------|--------|------|------|
+| 1 | HOMER `peaks_to_bed()` 버그 수정 | 1 | ★★★ | ★☆☆ | 0.5일 | ✅ 완료 |
+| 1b | HOMER `read_homer_tsv()` comment.char 버그 수정 | 1 | ★★★ | ★☆☆ | — | ✅ 완료 (2026-06-10) |
+| 2 | HOMER Excel 요약 + 시각화 추가 | 1 | ★★★ | ★☆☆ | 0.5일 | ✅ 완료 |
+| 3 | chromVAR Excel 요약 + 시각화 보완 | 1 | ★★★ | ★☆☆ | 1일 | 미완 |
+| 4 | AME 지원 추가 (스크립트 + Excel + 시각화) | 1 | ★★☆ | ★★☆ | 2일 | 미완 |
+| 5 | TOBIAS 파이프라인 (rule + Excel + 시각화) | 1 | ★★☆ | ★★★ | 3~5일 | 미완 |
+| 6 | motif_enrichment parquet (HOMER/AME) | 2 | ★★☆ | ★☆☆ | 1일 | 미완 |
+| 7 | chromvar_diff_tf parquet | 2 | ★★☆ | ★☆☆ | 0.5일 | 미완 |
+| 8 | tf_footprint parquet (TOBIAS) | 2 | ★★☆ | ★☆☆ | 0.5일 | 미완 |
+| 9 | Peak-Gene 상관 분석 | 1 | ★☆☆ | ★★★ | 3~5일 | 미완 |
 
 ---
 

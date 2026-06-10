@@ -87,8 +87,10 @@ bigwig:
 
 # ── Motif (HOMER) ────────────────────────────────────────────────
 motif:
-  run_motif:    false
+  run_motif:    true
   homer_genome: "mm10"
+  gene_lists:   ["up", "down"]
+  homer_options: "-size 200 -mask"
 
 # ── SeqViewer export ─────────────────────────────────────────────
 seqviewer:

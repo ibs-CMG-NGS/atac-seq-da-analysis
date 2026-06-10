@@ -163,7 +163,7 @@ read_homer_tsv <- function(path) {
   if (!file.exists(path)) return(NULL)
   tryCatch(
     read.table(path, header = TRUE, sep = "\t", fill = TRUE,
-               check.names = FALSE, quote = ""),
+               check.names = FALSE, quote = "", comment.char = ""),
     error = function(e) NULL
   )
 }
