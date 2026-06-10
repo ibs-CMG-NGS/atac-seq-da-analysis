@@ -305,42 +305,50 @@ writeData(wb, "TF_Variability",
             mutate(rank = seq_len(nrow(.))) %>%
             select(rank, motif, variability))
 
-# 비교군별 DiffTF 시트 (유의한 TF만, padj < cutoff)
+# 비교군별 DiffTF 시트 (전체 TF, padj 오름차순 정렬 + significant 컬럼)
 for (pn in names(diff_results)) {
-  df   <- diff_results[[pn]]
-  sig  <- df %>% filter(!is.na(padj) & padj < padj_cutoff) %>%
-    mutate(direction = ifelse(delta > 0, "UP", "DOWN")) %>%
-    select(motif, direction, delta, mean_compare, mean_base, p_value, padj)
+  df    <- diff_results[[pn]]
+  sheet_df <- df %>%
+    mutate(
+      direction   = ifelse(delta > 0, "UP", "DOWN"),
+      significant = !is.na(padj) & padj < padj_cutoff
+    ) %>%
+    arrange(padj) %>%
+    select(motif, direction, significant, delta, mean_compare, mean_base, p_value, padj)
   sheet <- substr(pn, 1, 31)   # Excel 시트명 31자 제한
   addWorksheet(wb, sheet)
-  writeData(wb, sheet, sig)
+  writeData(wb, sheet, sheet_df)
+  n_sig <- sum(sheet_df$significant, na.rm = TRUE)
+  message(sprintf("  [%s] %d TFs (significant: %d)", sheet, nrow(sheet_df), n_sig))
 }
 
-# DiffTF_Summary 시트: 비교군 간 공통/특이 TF
+# DiffTF_Summary 시트: 비교군 간 delta score 비교표 (전체 TF)
 if (length(diff_results) > 1) {
-  sig_per_pair <- lapply(names(diff_results), function(pn) {
-    df <- diff_results[[pn]]
-    df %>%
-      filter(!is.na(padj) & padj < padj_cutoff) %>%
-      mutate(direction = ifelse(delta > 0, "UP", "DOWN")) %>%
-      select(motif, direction)
-  })
-  names(sig_per_pair) <- names(diff_results)
-
-  all_tfs <- unique(unlist(lapply(sig_per_pair, `[[`, "motif")))
-  if (length(all_tfs) > 0) {
-    summary_df <- data.frame(motif = all_tfs, stringsAsFactors = FALSE)
-    for (pn in names(sig_per_pair)) {
-      col_name <- substr(pn, 1, 31)
-      tf_dir   <- sig_per_pair[[pn]]
-      summary_df[[col_name]] <- tf_dir$direction[match(summary_df$motif, tf_dir$motif)]
-    }
-    summary_df$n_pairs <- rowSums(!is.na(summary_df[, -1, drop = FALSE]))
-    summary_df <- summary_df %>% arrange(desc(n_pairs))
-
-    addWorksheet(wb, "DiffTF_Summary")
-    writeData(wb, "DiffTF_Summary", summary_df)
+  all_tfs <- unique(unlist(lapply(diff_results, `[[`, "motif")))
+  summary_df <- data.frame(motif = all_tfs, stringsAsFactors = FALSE)
+  for (pn in names(diff_results)) {
+    col_name <- substr(pn, 1, 31)
+    tf_data  <- diff_results[[pn]] %>%
+      mutate(direction = ifelse(delta > 0, "UP", "DOWN"),
+             significant = !is.na(padj) & padj < padj_cutoff)
+    summary_df[[paste0(col_name, "_dir")]] <-
+      tf_data$direction[match(summary_df$motif, tf_data$motif)]
+    summary_df[[paste0(col_name, "_delta")]] <-
+      tf_data$delta[match(summary_df$motif, tf_data$motif)]
+    summary_df[[paste0(col_name, "_padj")]] <-
+      tf_data$padj[match(summary_df$motif, tf_data$motif)]
+    summary_df[[paste0(col_name, "_sig")]] <-
+      tf_data$significant[match(summary_df$motif, tf_data$motif)]
   }
+  # 유의한 비교군 수 기준 정렬, 없으면 첫 번째 비교군 padj 기준
+  sig_cols <- grep("_sig$", names(summary_df), value = TRUE)
+  summary_df$n_significant <- rowSums(summary_df[, sig_cols, drop = FALSE], na.rm = TRUE)
+  padj_col1 <- paste0(substr(names(diff_results)[1], 1, 31), "_padj")
+  summary_df <- summary_df %>%
+    arrange(desc(n_significant), !!sym(padj_col1))
+
+  addWorksheet(wb, "DiffTF_Summary")
+  writeData(wb, "DiffTF_Summary", summary_df)
 }
 
 excel_path <- file.path(output_dir, "chromvar_summary.xlsx")
