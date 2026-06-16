@@ -1,18 +1,18 @@
 # ─────────────────────────────────────────────────────────────────
 # ATAC-Seq DA Analysis Config
 # Project : 2025-ljh-hiy-mouse-atac
-# Species : Mouse (GRCm38 / mm10)
+# Species : Mouse (GRCm39 / mm39)  ← Gencode M34, 2차 분석 BAM 기준
 # Design  : 5 conditions × 3 replicates
 #           Control | Acute_1D | Acute_3D | Chronic_100uM | Chronic_200uM
 # ─────────────────────────────────────────────────────────────────
 
 # ── nf-core/atacseq params (methods section용) ───────────────────
-nf_params_path: "/home/ngs/ngs-pipeline/atac-seq-pipeline/params_ljh-hiy.yaml"
+nf_params_path: "/home/ngs/ngs-pipeline/atac-seq-pipeline/params_ljh-hiy-mouse-bam.yaml"
 
 # ── Input files (nf-core/atacseq 2차 분석 결과) ──────────────────
-# NOTE: nf-core/atacseq 완료 후 아래 경로에 파일이 생성됩니다.
-count_matrix_path:    "/media/ngs/MainStorage/ygkim/2025/2025-ljh-hiy-mouse-atac/results/bwa/merged_library/macs2/broad_peak/consensus/consensus_peaks.mLb.clN.featureCounts.txt"
-consensus_peaks_path: "/media/ngs/MainStorage/ygkim/2025/2025-ljh-hiy-mouse-atac/results/bwa/merged_library/macs2/broad_peak/consensus/consensus_peaks.mLb.clN.bed"
+# NOTE: aligner='bam' 모드 → 출력 경로가 bwa/ 대신 bam/ 하위에 생성됩니다.
+count_matrix_path:    "/media/ngs/MainStorage/ygkim/2025/2025-ljh-hiy-mouse-atac/results/bam/merged_library/macs2/broad_peak/consensus/consensus_peaks.mLb.clN.featureCounts.txt"
+consensus_peaks_path: "/media/ngs/MainStorage/ygkim/2025/2025-ljh-hiy-mouse-atac/results/bam/merged_library/macs2/broad_peak/consensus/consensus_peaks.mLb.clN.bed"
 peak_info_path:       "/media/ngs/MainStorage/ygkim/2025/count_matrix/ljh-hiy_peak_info.csv"
 metadata_path:        "data/2025-ljh-hiy-mouse-atac/metadata.csv"
 
@@ -25,8 +25,8 @@ databases:
   mouse:
     organism_db: "org.Mm.eg.db"
     kegg_code:   "mmu"
-    txdb:        "TxDb.Mmusculus.UCSC.mm10.knownGene"
-    bsgenome:    "BSgenome.Mmusculus.UCSC.mm10"
+    txdb:        "TxDb.Mmusculus.UCSC.mm39.knownGene"
+    bsgenome:    "BSgenome.Mmusculus.UCSC.mm39"
 
 # ── DA Analysis ──────────────────────────────────────────────────
 da_analysis:
@@ -82,13 +82,13 @@ timecourse:
 # ── BigWig collection ────────────────────────────────────────────
 bigwig:
   collect:              true
-  merged_replicate_dir: "/media/ngs/MainStorage/ygkim/2025/2025-ljh-hiy-mouse-atac/results/bwa/merged_replicate/bigwig"
-  merged_library_dir:   "/media/ngs/MainStorage/ygkim/2025/2025-ljh-hiy-mouse-atac/results/bwa/merged_library/bigwig"
+  merged_replicate_dir: "/media/ngs/MainStorage/ygkim/2025/2025-ljh-hiy-mouse-atac/results/bam/merged_replicate/bigwig"
+  merged_library_dir:   "/media/ngs/MainStorage/ygkim/2025/2025-ljh-hiy-mouse-atac/results/bam/merged_library/bigwig"
 
 # ── Motif (HOMER) ────────────────────────────────────────────────
 motif:
   run_motif:    true
-  homer_genome: "mm10"
+  homer_genome: "mm39"
   gene_lists:   ["up", "down"]
   homer_options: "-size 200 -mask"
 
