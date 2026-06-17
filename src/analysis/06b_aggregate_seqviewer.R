@@ -33,7 +33,7 @@ seqviewer_dir <- file.path(output_dir, "seqviewer")
 staging_dir   <- file.path(seqviewer_dir, "staging")
 datasets_dir  <- file.path(seqviewer_dir, "datasets")
 manifest_path <- file.path(seqviewer_dir, "seqviewer_manifest.json")
-zip_path      <- file.path(seqviewer_dir, "seqviewer_import.zip")
+zip_path      <- file.path(normalizePath(seqviewer_dir), "seqviewer_import.zip")
 
 cat("\n=== SeqViewer Aggregate Export ===\n")
 cat(sprintf("Output dir: %s\n\n", output_dir))
@@ -69,8 +69,11 @@ pairs_raw  <- config$da_analysis$pairwise_comparisons %||% list()
 pairs      <- vapply(pairs_raw, function(p) paste0(p[[1]], "_vs_", p[[2]]), character(1))
 
 # 타입별 집계
-da_entries  <- Filter(function(e) e$dataset_type == "differential_accessibility", all_entries)
-go_entries  <- Filter(function(e) e$dataset_type == "go_analysis", all_entries)
+da_entries      <- Filter(function(e) e$dataset_type == "differential_accessibility", all_entries)
+go_entries      <- Filter(function(e) e$dataset_type == "go_analysis", all_entries)
+motif_entries   <- Filter(function(e) e$dataset_type == "motif_enrichment", all_entries)
+chromvar_entries <- Filter(function(e) e$dataset_type == "chromvar_diff_tf", all_entries)
+tobias_entries  <- Filter(function(e) e$dataset_type == "tf_footprint", all_entries)
 
 total_peaks <- sum(vapply(da_entries, function(e) e$peak_count %||% 0L, integer(1)))
 total_sig   <- sum(vapply(da_entries, function(e) e$significant_peaks %||% 0L, integer(1)))
@@ -89,6 +92,9 @@ manifest <- list(
     total_datasets       = length(all_entries),
     da_datasets          = length(da_entries),   # RNA-seq: de_datasets
     go_datasets          = length(go_entries),
+    motif_datasets       = length(motif_entries),
+    chromvar_datasets    = length(chromvar_entries),
+    tobias_datasets      = length(tobias_entries),
     total_peaks_analyzed = total_peaks,           # RNA-seq: total_genes_analyzed
     total_significant    = total_sig,             # RNA-seq: total_significant_genes
     padj_cutoff          = config$da_analysis$padj_cutoff   %||% 0.05,
@@ -124,7 +130,7 @@ if (length(parquet_files) > 0) {
   )
 
   tryCatch({
-    zip(zipfile = zip_path, files = zip_files_rel)
+    zip(zipfile = zip_path, files = zip_files_rel, zip = Sys.which("zip"))
     cat(sprintf("ZIP package saved: %s\n", zip_path))
     cat(sprintf("  Contents: 1 manifest + %d parquet file(s)\n", length(parquet_files)))
   }, error = function(e) {
@@ -147,6 +153,9 @@ cat(sprintf("Comparisons:          %s\n",   paste(pairs, collapse = ", ")))
 cat(sprintf("Total datasets:       %d\n",   length(all_entries)))
 cat(sprintf("  DA datasets:        %d\n",   length(da_entries)))
 cat(sprintf("  GO+KEGG datasets:   %d\n",   length(go_entries)))
+cat(sprintf("  Motif datasets:     %d\n",   length(motif_entries)))
+cat(sprintf("  chromVAR datasets:  %d\n",   length(chromvar_entries)))
+cat(sprintf("  TOBIAS datasets:    %d\n",   length(tobias_entries)))
 cat(sprintf("Total peaks analyzed: %s\n",   format(total_peaks, big.mark = ",")))
 cat(sprintf("Total significant:    %s\n",   format(total_sig,   big.mark = ",")))
 cat(sprintf("\nImport files:\n"))

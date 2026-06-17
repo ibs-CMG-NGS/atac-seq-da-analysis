@@ -93,6 +93,41 @@ load_da_results <- function(results_path) {
 }
 
 
+#' peak_info.csv 로딩 (chr/start/end/gene_name/gene_id/annotation/distance_to_tss)
+#'
+#' @param peak_info_path peak_info.csv 경로 (config$peak_info_path), NULL 가능
+#' @return data.frame 또는 NULL (경로 없거나 파일 없으면)
+load_peak_info <- function(peak_info_path) {
+  if (is.null(peak_info_path) || !file.exists(peak_info_path)) return(NULL)
+  raw_info <- read.csv(peak_info_path, stringsAsFactors = FALSE)
+  keep_cols <- intersect(
+    c("peak_id", "chr", "start", "end", "gene_name", "gene_id",
+      "annotation", "distance_to_tss"),
+    colnames(raw_info)
+  )
+  raw_info[, keep_cols, drop = FALSE]
+}
+
+
+#' peak_id 기준 결과에 peak_info(좌표·유전자) 컬럼을 peak_id 바로 뒤에 join
+#'
+#' 사용자가 직접 스크롤/검토하는 결과 파일(membership matrix, cluster 목록 등)에서
+#' peak_id만으로는 어떤 유전자/영역인지 알 수 없으므로, 이미 보유한 peak_info를
+#' 재사용해 가독성을 높인다. 대량 numeric matrix(featureCounts, normalized_counts)에는
+#' 적용하지 않는다 — 중복/파일 비대화 및 다운스트림 파싱에 불필요.
+#'
+#' @param df peak_id 컬럼을 포함하는 data.frame
+#' @param peak_info_df load_peak_info() 결과 (NULL이면 df 그대로 반환)
+#' @return df (peak_info 컬럼이 앞쪽에 삽입됨)
+annotate_with_peak_info <- function(df, peak_info_df) {
+  if (is.null(peak_info_df) || nrow(peak_info_df) == 0) return(df)
+  df <- left_join(df, peak_info_df, by = "peak_id")
+  front_cols <- intersect(colnames(peak_info_df), colnames(df))
+  rest_cols  <- setdiff(colnames(df), front_cols)
+  df[, c(front_cols, rest_cols), drop = FALSE]
+}
+
+
 #' DA peak 분류: up / down / total
 #'
 #' @param da_results  load_da_results() 결과

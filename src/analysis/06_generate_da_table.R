@@ -33,6 +33,16 @@ padj_cutoff <- config$da_analysis$padj_cutoff   %||% 0.05
 lfc_cutoff  <- config$da_analysis$log2fc_cutoff  %||% 1.0
 gene_lists  <- config$enrichment$gene_lists  %||% c("total", "up", "down")
 go_ontos    <- config$enrichment$go_ontologies %||% c("BP", "CC", "MF")
+da_method   <- config$da_analysis$method %||% "DESeq2"
+go_pcutoff  <- config$enrichment$pvalue_cutoff %||% 0.05
+go_qcutoff  <- config$enrichment$qvalue_cutoff %||% 0.25
+species     <- config$species %||% NA_character_
+organism_db <- (config$databases[[species]]$organism_db) %||% NA_character_
+
+comparison_label <- {
+  pair_parts <- strsplit(basename(output_dir), "_vs_")[[1]]
+  if (length(pair_parts) == 2) paste(pair_parts[1], "vs", pair_parts[2]) else basename(output_dir)
+}
 
 safe_read_csv <- function(f) {
   if (!file.exists(f) || file.size(f) == 0) return(NULL)
@@ -88,11 +98,29 @@ if (!is.null(peak_info_path) && file.exists(peak_info_path)) {
   message("peak_info_path 없음 — peak 좌표/유전자 정보 없이 진행")
 }
 
+# annotation 문자열의 gene_id(Ensembl) → gene_name(symbol) 치환
+# gene_name이 있으면 우선 사용, 없으면 gene_id 유지
+replace_annotation_symbol <- function(annotation, gene_id, gene_name) {
+  if (is.na(annotation) || annotation == "" || is.na(gene_id) || gene_id == "") {
+    return(annotation)
+  }
+  symbol <- if (!is.na(gene_name) && nchar(trimws(gene_name)) > 0) gene_name else gene_id
+  gsub(gene_id, symbol, annotation, fixed = TRUE)
+}
+
 # DA 결과에 peak_info join 후 컬럼 순서 정렬
 # 컬럼 순서: peak_id | 좌표 | 유전자 정보 | DESeq2 통계 | direction
 annotate_da <- function(df) {
   if (is.null(peak_info) || nrow(peak_info) == 0) return(df)
   df <- left_join(df, peak_info, by = "peak_id")
+
+  # annotation 컬럼의 Ensembl gene_id → gene_symbol 치환
+  if (all(c("annotation", "gene_id") %in% colnames(df))) {
+    gnames <- if ("gene_name" %in% colnames(df)) df$gene_name else rep(NA_character_, nrow(df))
+    df$annotation <- mapply(replace_annotation_symbol,
+                            df$annotation, df$gene_id, gnames,
+                            SIMPLIFY = TRUE, USE.NAMES = FALSE)
+  }
 
   # 컬럼 순서: peak_id, 좌표, 유전자, annotation, distance, DESeq2, direction
   front_cols <- intersect(
@@ -191,6 +219,7 @@ go_table_style <- c(
 )
 
 n_go_sheets <- 0L
+go_counts   <- setNames(rep(0L, length(gs_order)), gs_order)
 
 for (gs_name in gs_order) {
   for (ont in go_ontos) {
@@ -201,6 +230,7 @@ for (gs_name in gs_order) {
     sheet_name <- sprintf("%s_%s", gs_labels[gs_name], ont)
     write_sheet(wb_go, sheet_name, df, table_style = go_table_style[gs_name])
     message(sprintf("Sheet '%s': %d terms", sheet_name, nrow(df)))
+    go_counts[[gs_name]] <- go_counts[[gs_name]] + nrow(df)
     n_go_sheets <- n_go_sheets + 1L
   }
 }
@@ -212,6 +242,8 @@ kegg_table_style <- c(
   total = "TableStyleLight6"
 )
 
+kegg_counts <- setNames(rep(0L, length(gs_order)), gs_order)
+
 for (gs_name in gs_order) {
   csv_file <- file.path(output_dir, sprintf("kegg_enrichment_%s.csv", gs_name))
   df <- safe_read_csv(csv_file)
@@ -220,18 +252,55 @@ for (gs_name in gs_order) {
   sheet_name <- sprintf("KEGG_%s", gs_labels[gs_name])
   write_sheet(wb_go, sheet_name, df, table_style = kegg_table_style[gs_name])
   message(sprintf("Sheet '%s': %d pathways", sheet_name, nrow(df)))
+  kegg_counts[[gs_name]] <- kegg_counts[[gs_name]] + nrow(df)
   n_go_sheets <- n_go_sheets + 1L
 }
 
-out_go <- file.path(output_dir, "final_go_result.xlsx")
-if (n_go_sheets > 0L) {
-  saveWorkbook(wb_go, out_go, overwrite = TRUE)
-  message("\nSaved: ", out_go)
-} else {
+if (n_go_sheets == 0L) {
   # 빈 workbook — GO 결과 없음 (DA peak 없는 경우 등)
   addWorksheet(wb_go, "No_Results")
   df_empty <- data.frame(Note = "No significant DA peaks — GO/KEGG enrichment not performed.")
   writeData(wb_go, "No_Results", df_empty)
-  saveWorkbook(wb_go, out_go, overwrite = TRUE)
-  message("\nSaved (no enrichment results): ", out_go)
 }
+
+# ── Analysis_Info sheet (항상 마지막 탭으로 추가) ─────────────────
+analysis_info <- data.frame(
+  Parameter = c(
+    "Comparison", "Analysis Date", "DE Method",
+    "P-value Cutoff (padj)", "Log2FC Cutoff",
+    "GO P-value Cutoff", "GO Q-value Cutoff",
+    "Species", "Organism Database",
+    "Total GO Terms Found", "UP-regulated GO Terms",
+    "DOWN-regulated GO Terms", "TOTAL GO Terms",
+    "Total KEGG Pathways Found", "UP-regulated KEGG Pathways",
+    "DOWN-regulated KEGG Pathways", "TOTAL KEGG Pathways"
+  ),
+  Value = c(
+    comparison_label,
+    format(Sys.Date(), "%Y-%m-%d"),
+    da_method,
+    padj_cutoff,
+    lfc_cutoff,
+    go_pcutoff,
+    go_qcutoff,
+    species,
+    organism_db,
+    sum(go_counts), go_counts[["up"]], go_counts[["down"]], go_counts[["total"]],
+    sum(kegg_counts), kegg_counts[["up"]], kegg_counts[["down"]], kegg_counts[["total"]]
+  ),
+  stringsAsFactors = FALSE
+)
+
+addWorksheet(wb_go, "Analysis_Info")
+writeData(wb_go, "Analysis_Info", analysis_info, startRow = 1, startCol = 1)
+addStyle(wb_go, "Analysis_Info", make_header_style(), rows = 1, cols = 1:2)
+info_text_style <- createStyle(halign = "left", valign = "center",
+                               border = "TopBottomLeftRight", borderColour = "#CCCCCC")
+addStyle(wb_go, "Analysis_Info", info_text_style,
+         rows = 2:(nrow(analysis_info) + 1), cols = 1:2, gridExpand = TRUE)
+setColWidths(wb_go, "Analysis_Info", cols = 1, widths = 30)
+setColWidths(wb_go, "Analysis_Info", cols = 2, widths = 25)
+
+out_go <- file.path(output_dir, "final_go_result.xlsx")
+saveWorkbook(wb_go, out_go, overwrite = TRUE)
+message("\nSaved: ", out_go)

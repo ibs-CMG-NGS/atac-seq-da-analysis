@@ -50,6 +50,25 @@ kegg_code      <- db_cfg$kegg_code
 library(org_db_name, character.only = TRUE)
 org_db         <- get(org_db_name)
 
+# ── Load peak_info (좌표/유전자 — membership matrix 주석 + GO 매핑용) ──
+peak_info_path <- config$peak_info_path %||% NULL
+peak_info_df   <- load_peak_info(peak_info_path)
+if (is.null(peak_info_df)) {
+  # count_matrix 옆에서 자동 탐색
+  candidates <- Sys.glob("/home/ngs/data/ygkim/2026/count_matrix/*_peak_info.csv")
+  for (p in candidates) {
+    if (grepl(basename(config$output_dir), p) ||
+        grepl("ben|pym", p)) {
+      peak_info_df <- load_peak_info(p)
+      message(sprintf("  peak_info 자동 탐색: %s", p))
+      break
+    }
+  }
+}
+if (!is.null(peak_info_df)) {
+  message(sprintf("peak_info 로드: %d peaks", nrow(peak_info_df)))
+}
+
 # ── Load DA results ────────────────────────────────────────────
 message("DA results 로딩...")
 pair_names <- sapply(pairs, function(p) sprintf("%s_vs_%s", p[[1]], p[[2]]))
@@ -78,11 +97,12 @@ for (pair in pair_names) {
   membership[[pair]] <- membership$peak_id %in% sig_sets[[pair]]
 }
 
-write.csv(membership, file.path(output_dir, "peak_membership_matrix.csv"),
+membership_out <- annotate_with_peak_info(membership, peak_info_df)
+write.csv(membership_out, file.path(output_dir, "peak_membership_matrix.csv"),
           row.names = FALSE)
 message(sprintf("  총 peaks: %d (DA인 것: %d)",
                 nrow(membership),
-                sum(rowSums(membership[, -1]) > 0)))
+                sum(rowSums(membership[, pair_names, drop = FALSE]) > 0)))
 
 # ── Overlap summary ────────────────────────────────────────────
 overlap_df <- membership %>%
@@ -172,23 +192,6 @@ if (length(venn_subsets) > 0) {
 
 # ── GO enrichment per overlap group ───────────────────────────
 message("\n=== GO Enrichment per Overlap Group ===")
-peak_info_path <- config$peak_info_path %||% NULL
-peak_info_df   <- NULL
-if (!is.null(peak_info_path) && file.exists(peak_info_path)) {
-  peak_info_df <- read.csv(peak_info_path, stringsAsFactors = FALSE)
-  message(sprintf("  peak_info 로드: %d peaks", nrow(peak_info_df)))
-} else {
-  # count_matrix 옆에서 자동 탐색
-  candidates <- Sys.glob("/home/ngs/data/ygkim/2026/count_matrix/*_peak_info.csv")
-  for (p in candidates) {
-    if (grepl(basename(config$output_dir), p) ||
-        grepl("ben|pym", p)) {
-      peak_info_df <- read.csv(p, stringsAsFactors = FALSE)
-      message(sprintf("  peak_info 자동 탐색: %s", p))
-      break
-    }
-  }
-}
 
 run_go_for_group <- function(peak_ids, group_label) {
   if (length(peak_ids) < min_peaks_go) {

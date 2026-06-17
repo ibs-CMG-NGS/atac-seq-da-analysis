@@ -109,7 +109,8 @@ if (!is.null(nf_params_path) && file.exists(nf_params_path)) {
 # Helper: extract version from nf_versions nested list (e.g. BWA_MEM.bwa)
 nf_ver <- function(process, tool) {
   if (is.null(nf_versions)) return("N/A")
-  tryCatch(as.character(nf_versions[[process]][[tool]]), error = function(e) "N/A")
+  val <- tryCatch(as.character(nf_versions[[process]][[tool]]), error = function(e) character(0))
+  if (length(val) == 0) "N/A" else val
 }
 
 # Derive genome build label from fasta path

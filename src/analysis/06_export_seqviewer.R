@@ -227,24 +227,32 @@ if (file.exists(go_xlsx)) {
     )
     if (is.null(df) || nrow(df) == 0) return(NULL)
 
-    # RNA-seq GO 시트와 동일한 컬럼 표준화
+    # 시트명에서 gene_set / ontology 추출
+    # GO 시트명: "{UP|DOWN|TOTAL}_{BP|CC|MF}", KEGG 시트명: "KEGG_{UP|DOWN|TOTAL}"
+    # (06_generate_da_table.R의 sheet_name 규칙과 동일)
+    if (grepl("^KEGG_", sh)) {
+      gene_set <- tolower(sub("^KEGG_", "", sh))
+      ontology <- "KEGG"
+    } else {
+      parts    <- strsplit(sh, "_")[[1]]
+      gene_set <- tolower(parts[1])
+      ontology <- parts[2]
+    }
+
+    # clusterProfiler 원본 컬럼(ID, Description, GeneRatio, BgRatio, pvalue,
+    # p.adjust, qvalue, geneID, Count) → SeqViewer 표준 컬럼명
     df <- df %>%
       rename(any_of(c(
-        term_id      = "GO ID",
-        term_id      = "KEGG ID",
-        description  = "GO Term",
-        description  = "KEGG Pathway",
-        gene_set     = "Gene Set",
-        gene_ratio   = "Gene Ratio",
-        bg_ratio     = "Background Ratio",
-        pvalue       = "P-value",
-        fdr          = "Adjusted P-value",
-        qvalue       = "Q-value",
-        gene_count   = "Gene Count",
-        gene_symbols = "Gene Symbols"
+        term_id      = "ID",
+        description  = "Description",
+        gene_ratio   = "GeneRatio",
+        bg_ratio     = "BgRatio",
+        fdr          = "p.adjust",
+        gene_count   = "Count",
+        gene_symbols = "geneID"
       )))
-    if (!"Ontology" %in% colnames(df)) df$Ontology <- "KEGG"
-    df <- rename(df, any_of(c(ontology = "Ontology")))
+    df$gene_set <- gene_set
+    df$ontology <- ontology
     df
   })
 

@@ -44,6 +44,9 @@
 | Time-course Clustering | Z-score K-means | `da_peaks_temporal_clusters.csv`, trend plots |
 | chromVAR TF Activity | JASPAR2020, Wilcoxon | `tf_variability.csv`, `differential_tf/{pair}_diff_tf.csv` |
 | HOMER Motif Enrichment | findMotifsGenome.pl | `knownResults.txt`, `top_known_motifs_{dir}.csv`, `motif_enrichment_summary.xlsx`, barplot/dotplot PNG |
+| IGV Bundle (2026-06-17 추가) | significant DA peak → BED9(itemRgb) + BigWig/consensus peaks symlink + session XML | `pairwise/{pair}/sig_peaks_igv.bed`, `igv_bundle/igv_session.xml` |
+
+> **2026-06-17 추가 보완**: `06_generate_da_table.R`의 `final_go_result.xlsx`에 cutoff/날짜/GO·KEGG 개수를 정리한 `Analysis_Info` 탭 추가. `09_peak_overlap.R`/`10_timecourse_analysis.R`의 `peak_membership_matrix.csv`/`da_peaks_temporal_clusters.csv`에 `peak_info_path` 기반 `gene_name`/`annotation` 등 컬럼을 peak_id 옆에 자동 주석 (`annotate_with_peak_info()`, `src/utils/load_data.R`). 여러 프로젝트를 한 번에 재실행하기 위한 `run_all.sh` (auto-discover + include/exclude glob 필터) 추가 — 사용법은 `README.md` "5. 여러 프로젝트 일괄 실행" 참고.
 
 ---
 

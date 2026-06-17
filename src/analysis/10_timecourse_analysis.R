@@ -57,6 +57,13 @@ org_db       <- get(org_db_name)
 
 pair_names   <- sapply(pairs, function(p) sprintf("%s_vs_%s", p[[1]], p[[2]]))
 
+# ── Load peak_info (좌표/유전자 — cluster 결과 주석 + GO 매핑용) ──────
+peak_info_path <- config$peak_info_path %||% NULL
+peak_info_df   <- load_peak_info(peak_info_path)
+if (!is.null(peak_info_df)) {
+  message(sprintf("peak_info 로드: %d peaks", nrow(peak_info_df)))
+}
+
 # ── Load DA results → union peaks ─────────────────────────────
 message("DA results 로딩 및 union peaks 추출...")
 sig_peaks <- character(0)
@@ -190,7 +197,8 @@ cluster_df <- data.frame(
   as.data.frame(z_mat),
   stringsAsFactors = FALSE
 )
-write.csv(cluster_df, file.path(output_dir, "da_peaks_temporal_clusters.csv"),
+cluster_df_out <- annotate_with_peak_info(cluster_df, peak_info_df)
+write.csv(cluster_df_out, file.path(output_dir, "da_peaks_temporal_clusters.csv"),
           row.names = FALSE)
 
 cluster_summary <- cluster_df %>%
@@ -283,12 +291,6 @@ message(sprintf("  %d개 trend plots 저장 완료", n_clusters))
 
 # ── GO enrichment per cluster ──────────────────────────────────
 message("\n=== GO Enrichment per Cluster ===")
-peak_info_path <- config$peak_info_path %||% NULL
-peak_info_df   <- NULL
-if (!is.null(peak_info_path) && file.exists(peak_info_path)) {
-  peak_info_df <- read.csv(peak_info_path, stringsAsFactors = FALSE)
-  message(sprintf("  peak_info 로드: %d peaks", nrow(peak_info_df)))
-}
 
 for (k in seq_len(n_clusters)) {
   k_peaks <- rownames(z_mat)[cluster_id == k]

@@ -85,6 +85,11 @@ bigwig:
   merged_replicate_dir: "/media/ngs/MainStorage/ygkim/2025/2025-ljh-hiy-mouse-atac/results/bam/merged_replicate/bigwig"
   merged_library_dir:   "/media/ngs/MainStorage/ygkim/2025/2025-ljh-hiy-mouse-atac/results/bam/merged_library/bigwig"
 
+# ── IGV Bundle (optional) ──────────────────────────────────────────
+igv_bundle:
+  run_bundle: true
+  genome: "mm39"   # GRCm39/mm39 기준 분석이므로 mouse 기본값(mm10) 대신 명시
+
 # ── Motif (HOMER) ────────────────────────────────────────────────
 motif:
   run_motif:    true
@@ -99,3 +104,9 @@ seqviewer:
 # ── Export ───────────────────────────────────────────────────────
 export:
   export_to_excel: true
+
+# ── Upload to Google Drive ────────────────────────────────────────
+upload:
+  run_upload: true
+  remote: "gd_pargilbong:"
+  dest_folder: "CMG_folder/Data/03_ATAC-SEQ"

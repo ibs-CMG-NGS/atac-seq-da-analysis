@@ -185,3 +185,15 @@ bigwig:
   collect:              true
   merged_replicate_dir: "/media/ngs/MainStorage/ygkim/2026/2026-ben-mouse-atac/results/bwa/merged_replicate/bigwig"
   merged_library_dir:   "/media/ngs/MainStorage/ygkim/2026/2026-ben-mouse-atac/results/bwa/merged_library/bigwig"
+
+# -------------------------
+# IGV Bundle (optional)
+# -------------------------
+igv_bundle:
+  run_bundle: true
+
+# ── Upload to Google Drive ────────────────────────────────────────
+upload:
+  run_upload: true
+  remote: "gd_pargilbong:"
+  dest_folder: "CMG_folder/Data/03_ATAC-SEQ"

@@ -29,6 +29,8 @@ RUN_SEQVIEWER  = config.get("seqviewer",    {}).get("run_export",     True)
 RUN_OVERLAP    = config.get("peak_overlap", {}).get("run_overlap",    False)
 RUN_TIMECOURSE = config.get("timecourse",   {}).get("run_timecourse", False)
 RUN_BIGWIG     = config.get("bigwig",       {}).get("collect",        False)
+RUN_UPLOAD     = config.get("upload",       {}).get("run_upload",     False)
+RUN_IGV_BUNDLE = config.get("igv_bundle",   {}).get("run_bundle",     False)
 
 # TOBIAS footprinting
 TOBIAS_CFG        = config.get("tobias", {})
@@ -88,10 +90,18 @@ rule all:
         # BigWig collection (optional)
         expand("{out}/bigwig/.bigwig_done.flag", out=OUT)
             if RUN_BIGWIG else [],
+        # IGV bundle (optional)
+        expand("{out}/pairwise/{pair}/sig_peaks_igv.bed", out=OUT, pair=PAIRS)
+            if RUN_IGV_BUNDLE else [],
+        expand("{out}/igv_bundle/.igv_bundle_done.flag", out=OUT)
+            if RUN_IGV_BUNDLE else [],
         # Methods section
         expand("{out}/methods_section.md", out=OUT),
         # Summary report
         expand("{out}/summary_report.html", out=OUT),
+        # Google Drive upload (optional)
+        expand("{out}/.gdrive_upload_done.flag", out=OUT)
+            if RUN_UPLOAD else [],
 
 
 # ──────────────────────────────────────────────
@@ -423,6 +433,42 @@ rule generate_da_summary_table:
 
 
 # ──────────────────────────────────────────────
+# Rule: IGV — significant DA peaks BED export (optional, per pair)
+# ──────────────────────────────────────────────
+rule export_igv_bed:
+    input:
+        results = "{out}/pairwise/{pair}/final_da_results.csv",
+    output:
+        bed = "{out}/pairwise/{pair}/sig_peaks_igv.bed",
+    params:
+        out_dir = "{out}/pairwise/{pair}",
+        config  = lambda wildcards: workflow.configfiles[0],
+    log:
+        "{out}/logs/{pair}_igv_bed.log"
+    shell:
+        "Rscript src/analysis/11_export_igv_bed.R "
+        "{params.config} {params.out_dir} > {log} 2>&1"
+
+
+# ──────────────────────────────────────────────
+# Rule: IGV bundle — BigWig + consensus peaks + DA BED를 한 폴더로 (optional)
+# ──────────────────────────────────────────────
+rule bundle_igv:
+    input:
+        beds = expand("{{out}}/pairwise/{pair}/sig_peaks_igv.bed", pair=PAIRS),
+    output:
+        flag = touch("{out}/igv_bundle/.igv_bundle_done.flag"),
+    params:
+        out_dir = "{out}",
+        config  = lambda wildcards: workflow.configfiles[0],
+    log:
+        "{out}/logs/igv_bundle.log"
+    shell:
+        "Rscript src/analysis/12_bundle_igv.R "
+        "{params.config} {params.out_dir} > {log} 2>&1"
+
+
+# ──────────────────────────────────────────────
 # Rule 8: SeqViewer parquet export (optional)
 # ──────────────────────────────────────────────
 rule export_seqviewer:
@@ -576,3 +622,26 @@ rule generate_summary_report:
         "--output-dir {params.out_dir} "
         "--output {output.html} "
         "> {log} 2>&1"
+
+
+# ──────────────────────────────────────────────
+# Rule: Upload results to Google Drive via rclone (optional)
+# ──────────────────────────────────────────────
+if RUN_UPLOAD:
+    rule upload_to_gdrive:
+        input:
+            summary   = "{out}/summary_report.html",
+            methods   = "{out}/methods_section.md",
+            go_tables = expand("{{out}}/pairwise/{pair}/final_go_result.xlsx", pair=PAIRS),
+        output:
+            flag = touch("{out}/.gdrive_upload_done.flag"),
+        params:
+            remote      = lambda wc: config.get("upload", {}).get("remote", "gd_pargilbong:"),
+            dest_folder = lambda wc: config.get("upload", {}).get("dest_folder", "ATAC-Seq_Results"),
+            basename    = lambda wc: Path(wc.out).name,
+        log:
+            "{out}/logs/upload_to_gdrive.log"
+        shell:
+            "rclone copy {wildcards.out} {params.remote}{params.dest_folder}/{params.basename} "
+            "--exclude 'logs/upload_to_gdrive.log' "
+            "--log-level INFO > {log} 2>&1"

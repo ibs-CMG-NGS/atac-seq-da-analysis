@@ -21,6 +21,37 @@ source("src/utils/load_data.R")
 
 `%||%` <- function(a, b) if (!is.null(a)) a else b
 
+# annotation 문자열의 gene_id(Ensembl/Entrez) → gene_symbol 치환 (org_db 이용)
+# gene_symbol이 있으면 우선 사용, 없으면 원본 gene_id 유지
+replace_gene_ids_with_symbols <- function(anno_df, org_db) {
+  if (!all(c("annotation", "geneId") %in% colnames(anno_df))) return(anno_df)
+
+  gene_ids <- unique(na.omit(anno_df$geneId))
+  if (length(gene_ids) == 0) return(anno_df)
+
+  key_type <- if (any(grepl("^ENS", gene_ids))) "ENSEMBL" else "ENTREZID"
+
+  sym_map <- tryCatch(
+    mapIds(org_db, keys = gene_ids, column = "SYMBOL",
+           keytype = key_type, multiVals = "first"),
+    error = function(e) {
+      message("  symbol 매핑 오류 (annotation 원본 유지): ", conditionMessage(e))
+      NULL
+    }
+  )
+  if (is.null(sym_map)) return(anno_df)
+
+  anno_df$annotation <- mapply(function(anno, gid) {
+    if (is.na(anno) || is.na(gid) || gid == "") return(anno)
+    sym    <- sym_map[[gid]]
+    symbol <- if (!is.na(sym) && nchar(trimws(sym)) > 0) sym else gid
+    gsub(gid, symbol, anno, fixed = TRUE)
+  }, anno_df$annotation, anno_df$geneId,
+     SIMPLIFY = TRUE, USE.NAMES = FALSE)
+
+  anno_df
+}
+
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) < 4) stop("Usage: Rscript 03_peak_annotation_go.R <config> <compare> <base> <output_dir>")
 config_file   <- args[1]
@@ -177,7 +208,8 @@ plot_peak_distribution <- function(peak_ids, label, txdb, tss_dist, out_dir) {
                  TxDb = txdb, verbose = FALSE)
   )
 
-  write.csv(as.data.frame(anno@anno),
+  anno_df <- replace_gene_ids_with_symbols(as.data.frame(anno@anno), org_db)
+  write.csv(anno_df,
             file.path(out_dir, sprintf("peak_annotation_%s.csv", label)),
             row.names = FALSE)
 
