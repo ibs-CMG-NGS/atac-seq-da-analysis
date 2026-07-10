@@ -3,7 +3,7 @@
 # Project : 2025-ljh-hiy-mouse-atac
 # Species : Mouse (GRCm39 / mm39)  ← Gencode M34, 2차 분석 BAM 기준
 # Design  : 5 conditions × 3 replicates
-#           Control | Acute_1D | Acute_3D | Chronic_100uM | Chronic_200uM
+#           Control | Acute_1D | Acute_3D | Chronic_24H | Chronic_48H
 # ─────────────────────────────────────────────────────────────────
 
 # ── nf-core/atacseq params (methods section용) ───────────────────
@@ -11,13 +11,19 @@ nf_params_path: "/home/ngs/ngs-pipeline/atac-seq-pipeline/params_ljh-hiy-mouse-b
 
 # ── Input files (nf-core/atacseq 2차 분석 결과) ──────────────────
 # NOTE: aligner='bam' 모드 → 출력 경로가 bwa/ 대신 bam/ 하위에 생성됩니다.
-count_matrix_path:    "/media/ngs/MainStorage/ygkim/2025/2025-ljh-hiy-mouse-atac/results/bam/merged_library/macs2/broad_peak/consensus/consensus_peaks.mLb.clN.featureCounts.txt"
-consensus_peaks_path: "/media/ngs/MainStorage/ygkim/2025/2025-ljh-hiy-mouse-atac/results/bam/merged_library/macs2/broad_peak/consensus/consensus_peaks.mLb.clN.bed"
+count_matrix_path:    "/media/ngs/MainStorage/ygkim/2025/01_RESULTS/2025-12-hiy-mouse-atac-results/results/bam/merged_library/macs2/broad_peak/consensus/consensus_peaks.mLb.clN.featureCounts.txt"
+consensus_peaks_path: "/media/ngs/MainStorage/ygkim/2025/01_RESULTS/2025-12-hiy-mouse-atac-results/results/bam/merged_library/macs2/broad_peak/consensus/consensus_peaks.mLb.clN.bed"
 peak_info_path:       "/media/ngs/MainStorage/ygkim/2025/count_matrix/ljh-hiy_peak_info.csv"
 metadata_path:        "data/2025-ljh-hiy-mouse-atac/metadata.csv"
 
 # ── Output ───────────────────────────────────────────────────────
 output_dir: "output/2025-ljh-hiy-mouse-atac"
+
+# ── Researcher & Project Metadata ────────────────────────────────
+researcher: ["ljh", "hiy"]
+primary_researcher: "hiy"
+project_name: "2025-12-hiy-mouse-atac"
+analysis_date: "2025-12-31"
 
 # ── Species & Databases ──────────────────────────────────────────
 species: "mouse"
@@ -34,12 +40,12 @@ da_analysis:
   lfc_shrinkage:   "apeglm"
   group_variable:  "condition"
   padj_cutoff:     0.05
-  log2fc_cutoff:   1.0
+  log2fc_cutoff:   0.585  # FC >= 1.5
   pairwise_comparisons:
     - ["Acute_1D",      "Control"]
     - ["Acute_3D",      "Control"]
-    - ["Chronic_100uM", "Control"]
-    - ["Chronic_200uM", "Control"]
+    - ["Chronic_24H",   "Control"]
+    - ["Chronic_48H",   "Control"]
 
 # ── Enrichment ───────────────────────────────────────────────────
 enrichment:
@@ -67,7 +73,7 @@ peak_overlap:
   go_ontology:      "BP"
   venn_subsets:
     - ["Acute_1D_vs_Control",      "Acute_3D_vs_Control"]
-    - ["Chronic_100uM_vs_Control", "Chronic_200uM_vs_Control"]
+    - ["Chronic_24H_vs_Control",   "Chronic_48H_vs_Control"]
 
 # ── Time-course (Acute subset: Control → 1D → 3D) ────────────────
 timecourse:
@@ -82,8 +88,8 @@ timecourse:
 # ── BigWig collection ────────────────────────────────────────────
 bigwig:
   collect:              true
-  merged_replicate_dir: "/media/ngs/MainStorage/ygkim/2025/2025-ljh-hiy-mouse-atac/results/bam/merged_replicate/bigwig"
-  merged_library_dir:   "/media/ngs/MainStorage/ygkim/2025/2025-ljh-hiy-mouse-atac/results/bam/merged_library/bigwig"
+  merged_replicate_dir: "/media/ngs/MainStorage/ygkim/2025/01_RESULTS/2025-12-hiy-mouse-atac-results/results/bam/merged_replicate/bigwig"
+  merged_library_dir:   "/media/ngs/MainStorage/ygkim/2025/01_RESULTS/2025-12-hiy-mouse-atac-results/results/bam/merged_library/bigwig"
 
 # ── IGV Bundle (optional) ──────────────────────────────────────────
 igv_bundle:

@@ -559,7 +559,7 @@ rule aggregate_seqviewer:
 # Rule 12: DA Summary HTML report
 # ──────────────────────────────────────────────
 # ──────────────────────────────────────────────
-# Rule: BigWig collection (symlink from nf-core output)
+# Rule: BigWig collection (copy from nf-core output)
 # ──────────────────────────────────────────────
 rule collect_bigwig:
     output:
@@ -574,17 +574,17 @@ rule collect_bigwig:
         mkdir -p {params.rep_dst} {params.lib_dst}
         if [ -n "{params.rep_src}" ] && [ -d "{params.rep_src}" ]; then
             find "{params.rep_src}" -maxdepth 1 -name "*.bigWig" | while read f; do
-                ln -sf "$f" "{params.rep_dst}/$(basename $f)"
+                cp -f "$(readlink -f "$f")" "{params.rep_dst}/$(basename $f)"
             done
-            echo "merged_replicate: $(ls {params.rep_dst}/*.bigWig 2>/dev/null | wc -l) files linked"
+            echo "merged_replicate: $(ls {params.rep_dst}/*.bigWig 2>/dev/null | wc -l) files copied"
         else
             echo "merged_replicate_dir not set or not found — skipped"
         fi
         if [ -n "{params.lib_src}" ] && [ -d "{params.lib_src}" ]; then
             find "{params.lib_src}" -maxdepth 1 -name "*.bigWig" | while read f; do
-                ln -sf "$f" "{params.lib_dst}/$(basename $f)"
+                cp -f "$(readlink -f "$f")" "{params.lib_dst}/$(basename $f)"
             done
-            echo "merged_library: $(ls {params.lib_dst}/*.bigWig 2>/dev/null | wc -l) files linked"
+            echo "merged_library: $(ls {params.lib_dst}/*.bigWig 2>/dev/null | wc -l) files copied"
         else
             echo "merged_library_dir not set or not found — skipped"
         fi
@@ -630,9 +630,29 @@ rule generate_summary_report:
 if RUN_UPLOAD:
     rule upload_to_gdrive:
         input:
-            summary   = "{out}/summary_report.html",
-            methods   = "{out}/methods_section.md",
-            go_tables = expand("{{out}}/pairwise/{pair}/final_go_result.xlsx", pair=PAIRS),
+            # rclone copies the *entire* {out} directory, so every rule that still
+            # writes files under {out} must be a dependency here — otherwise
+            # Snakemake may schedule this concurrently with a slow job (e.g. HOMER
+            # motif) and rclone will hit a file mid-write and fail the transfer.
+            summary    = "{out}/summary_report.html",
+            methods    = "{out}/methods_section.md",
+            go_tables  = expand("{{out}}/pairwise/{pair}/final_go_result.xlsx", pair=PAIRS),
+            motif      = expand("{{out}}/pairwise/{pair}/.motif_done.flag", pair=PAIRS)
+                if RUN_MOTIF else [],
+            motif_ame  = expand("{{out}}/pairwise/{pair}/.motif_ame_done.flag", pair=PAIRS)
+                if RUN_AME else [],
+            tobias     = expand("{{out}}/tobias/{pair}/.tobias_done.flag", pair=PAIRS)
+                if RUN_TOBIAS else [],
+            seqviewer  = expand("{{out}}/pairwise/{pair}/.seqviewer_export_done.flag", pair=PAIRS)
+                if RUN_SEQVIEWER else [],
+            seqviewer_manifest = "{out}/seqviewer/seqviewer_manifest.json"
+                if RUN_SEQVIEWER else [],
+            bigwig     = "{out}/bigwig/.bigwig_done.flag"
+                if RUN_BIGWIG else [],
+            igv_beds   = expand("{{out}}/pairwise/{pair}/sig_peaks_igv.bed", pair=PAIRS)
+                if RUN_IGV_BUNDLE else [],
+            igv_bundle = "{out}/igv_bundle/.igv_bundle_done.flag"
+                if RUN_IGV_BUNDLE else [],
         output:
             flag = touch("{out}/.gdrive_upload_done.flag"),
         params:
@@ -642,6 +662,7 @@ if RUN_UPLOAD:
         log:
             "{out}/logs/upload_to_gdrive.log"
         shell:
-            "rclone copy {wildcards.out} {params.remote}{params.dest_folder}/{params.basename} "
+            "RCLONE_BIN=$(command -v rclone || echo /home/ngs/program/anaconda3/envs/atac-seq-da-analysis/bin/rclone); "
+            "\"$RCLONE_BIN\" copy {wildcards.out} {params.remote}{params.dest_folder}/{params.basename} "
             "--exclude 'logs/upload_to_gdrive.log' "
             "--log-level INFO > {log} 2>&1"

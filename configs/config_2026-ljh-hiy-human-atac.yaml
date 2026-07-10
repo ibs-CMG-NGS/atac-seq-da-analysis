@@ -1,0 +1,201 @@
+# =============================================================
+# ATAC-Seq Differential Accessibility (DA) Analysis - Config
+# Project : 2026-ljh-hiy-human-atac
+# Species : Human (GRCh38 / hg38) — Gencode v45
+# Design  : 5 conditions × 3 replicates
+#           Control | Acute_1D | Acute_3D | Chronic_24H | Chronic_48H
+# (mouse counterpart: config_2025-ljh-hiy-mouse.yaml — 동일 실험 디자인)
+# =============================================================
+
+# ── nf-core/atacseq params (methods section용) ───────────────────
+nf_params_path: "/home/ngs/ngs-pipeline/atac-seq-pipeline/params_ljh-hiy-human.yaml"
+
+# -------------------------
+# Project Settings
+# -------------------------
+# ── Researcher & Project Metadata ────────────────────────────────
+researcher: ["ljh", "hiy"]
+primary_researcher: "hiy"
+project_name: "2026-06-hiy-human-atac"
+analysis_date: "2026-06-30"
+
+species: "human"
+
+# -------------------------
+# File Paths
+# -------------------------
+# post_pipeline이 data/2026-ljh-hiy-human-atac/(analysis_ready symlink)로 전달한 입력만 참조
+count_matrix_path:    "data/2026-ljh-hiy-human-atac/consensus/consensus_peaks.mLb.clN.featureCounts.txt"
+consensus_peaks_path: "data/2026-ljh-hiy-human-atac/consensus/consensus_peaks.mLb.clN.bed"
+peak_info_path:       "data/2026-ljh-hiy-human-atac/ljh-hiy-human_peak_info.csv"
+metadata_path:        "data/2026-ljh-hiy-human-atac/ljh-hiy-human_sample_metadata.csv"
+
+output_dir: "output/2026-ljh-hiy-human-atac"
+
+# -------------------------
+# DA Analysis Parameters
+# -------------------------
+da_analysis:
+  method:         "DESeq2"
+  lfc_shrinkage:  "apeglm"
+  design_formula: "~ condition"
+  group_variable: "condition"
+
+  # 각 처리 vs Control (mouse ljh-hiy와 동일 비교 구조)
+  pairwise_comparisons:
+    - ["Acute_1D",      "Control"]
+    - ["Acute_3D",       "Control"]
+    - ["Chronic_24H",    "Control"]
+    - ["Chronic_48H",    "Control"]
+
+  # 유의성 기준 (mouse ljh-hiy와 동일: FC >= 1.5)
+  padj_cutoff:   0.05
+  log2fc_cutoff: 0.585  # FC >= 1.5
+
+  # Peak 필터링: n=3 replicate → 최소 2개 샘플에서 10 read 이상
+  min_peak_count: 10
+  min_sample_n:   2
+
+# -------------------------
+# Peak Annotation & Enrichment
+# -------------------------
+enrichment:
+  gene_lists:     ["total", "up", "down"]
+  go_ontologies:  ["BP", "CC", "MF"]
+  tss_distance:   10000
+  pvalue_cutoff:  0.05
+  qvalue_cutoff:  0.25
+  min_gs_size:    5
+  max_gs_size:    500
+  min_gene_count: 2
+  plot_top_n:     15
+
+# -------------------------
+# Motif Analysis (HOMER)
+# -------------------------
+motif:
+  run_motif:     true
+  homer_genome:  "hg38"
+  gene_lists:    ["up", "down"]
+  homer_options: "-size 200 -mask"
+
+# -------------------------
+# chromVAR (TF activity)
+# -------------------------
+chromvar:
+  run_chromvar:      true
+  jaspar_collection: "CORE"
+  top_tfs_n:         30
+  n_workers:         4
+
+# -------------------------
+# QC Plots Settings
+# -------------------------
+qc_plots:
+  generate_global_qc:   true
+  generate_pairwise_qc: true
+  sample_distance_method: "euclidean"
+  top_peaks_n:    500
+  ma_plot_ylim:   [-5, 5]
+  heatmap_cluster_rows: true
+  heatmap_cluster_cols: true
+
+# -------------------------
+# Annotation Databases (자동 설정 - 수정 불필요)
+# -------------------------
+databases:
+  human:
+    organism_db: "org.Hs.eg.db"
+    kegg_code:   "hsa"
+    txdb:        "TxDb.Hsapiens.UCSC.hg38.knownGene"
+    bsgenome:    "BSgenome.Hsapiens.UCSC.hg38"
+  mouse:
+    organism_db: "org.Mm.eg.db"
+    kegg_code:   "mmu"
+    txdb:        "TxDb.Mmusculus.UCSC.mm10.knownGene"
+    bsgenome:    "BSgenome.Mmusculus.UCSC.mm10"
+
+# -------------------------
+# Plot Aesthetics
+# -------------------------
+plot_aesthetics:
+  volcano:
+    title: "Volcano Plot"
+    up_color: "#FF5733"
+    down_color: "#3375FF"
+    base_color: "grey"
+    point_size: 2.0
+    label_top_n: 0
+    base_font_size: 14
+
+  dotplot:
+    x_axis_variable: "GeneRatio"
+    show_n_categories: 15
+    font_size: 12
+    low_color: "#FFC300"
+    high_color: "#C70039"
+
+# -------------------------
+# GO Bar Plot Settings
+# -------------------------
+go_barplot:
+  top_n: 10
+  namespaces: ["BP", "CC", "MF"]
+  colors:
+    BP: "#E57373"
+    CC: "#64B5F6"
+    MF: "#81C784"
+
+# -------------------------
+# Peak Overlap Analysis (multi-comparison)
+# -------------------------
+peak_overlap:
+  run_overlap:      true
+  min_peaks_for_go: 20
+  go_ontology:      "BP"
+  venn_subsets:
+    - ["Acute_1D_vs_Control",      "Acute_3D_vs_Control"]
+    - ["Chronic_24H_vs_Control",   "Chronic_48H_vs_Control"]
+
+# -------------------------
+# Time-course Analysis (Acute subset: Control → 1D → 3D)
+# -------------------------
+timecourse:
+  run_timecourse:   true
+  time_order:       ["Control", "Acute_1D", "Acute_3D"]
+  time_hours:       [0, 24, 72]
+  n_clusters:       null          # null = elbow+silhouette 자동 선택
+  cluster_method:   "kmeans"
+  go_ontology:      "BP"
+  min_peaks_for_go: 50
+
+# ── BigWig collection ────────────────────────────────────────────
+bigwig:
+  collect:              true
+  merged_replicate_dir: "data/2026-ljh-hiy-human-atac/bigwig/merged_replicate"
+  merged_library_dir:   "data/2026-ljh-hiy-human-atac/bigwig/merged_library"
+
+# -------------------------
+# IGV Bundle (optional)
+# -------------------------
+igv_bundle:
+  run_bundle: true
+  genome: "hg38"
+
+# -------------------------
+# CMG-SeqViewer Export
+# -------------------------
+seqviewer:
+  run_export: true
+
+# -------------------------
+# Export Options
+# -------------------------
+export:
+  export_to_excel: true
+
+# ── Upload to Google Drive ────────────────────────────────────────
+upload:
+  run_upload:  true
+  remote:      "gd_pargilbong:"
+  dest_folder: "CMG_folder/Data/03_ATAC-SEQ"
