@@ -87,6 +87,10 @@ manifest <- list(
   generated_date    = format(Sys.time(), "%Y-%m-%dT%H:%M:%S"),
   species           = config$species %||% "unknown",
   comparisons       = as.list(pairs),
+  # ── 연구자·프로젝트 메타데이터 ──
+  researcher        = config$researcher %||% list(),
+  project_name      = config$project_name %||% NA_character_,
+  analysis_date     = config$analysis_date %||% NA_character_,
   # ── 집계 통계 ──
   summary = list(
     total_datasets       = length(all_entries),
@@ -114,7 +118,26 @@ write_json(manifest, manifest_path, pretty = TRUE, auto_unbox = TRUE)
 cat(sprintf("\nManifest saved: %s\n", manifest_path))
 
 # ─────────────────────────────────────────────────────────────
-# ZIP 패키지 생성 (manifest + 모든 parquet)
+# tf_variability.csv 를 datasets/ 폴더에 평평하게 복사
+# (ATAC_PIPELINE_SEQVIEWER_PACKAGING.md 문제 1)
+# CMG-SeqViewer chromVAR 로더는 parquet 폴더 기준 상위 3단계까지만 탐색하므로,
+# datasets/ 폴더만 분리 배포해도 TF 이름이 보이도록 같은 폴더에 동봉해야 한다.
+# ─────────────────────────────────────────────────────────────
+tf_variability_dest <- NULL
+if (length(chromvar_entries) > 0) {
+  tf_variability_src <- file.path(output_dir, "chromvar", "tf_variability.csv")
+  if (file.exists(tf_variability_src)) {
+    tf_variability_dest <- file.path(datasets_dir, "tf_variability.csv")
+    file.copy(tf_variability_src, tf_variability_dest, overwrite = TRUE)
+    cat(sprintf("tf_variability.csv copied into datasets/: %s\n", tf_variability_dest))
+  } else {
+    cat(sprintf("[WARN] tf_variability.csv not found at %s — chromVAR TF names will show as JASPAR IDs only.\n",
+                tf_variability_src))
+  }
+}
+
+# ─────────────────────────────────────────────────────────────
+# ZIP 패키지 생성 (manifest + 모든 parquet + tf_variability.csv)
 # ─────────────────────────────────────────────────────────────
 parquet_files <- list.files(datasets_dir, pattern = "\\.parquet$", full.names = TRUE)
 
@@ -128,6 +151,9 @@ if (length(parquet_files) > 0) {
     "seqviewer_manifest.json",
     file.path("datasets", basename(parquet_files))
   )
+  if (!is.null(tf_variability_dest)) {
+    zip_files_rel <- c(zip_files_rel, file.path("datasets", "tf_variability.csv"))
+  }
 
   tryCatch({
     zip(zipfile = zip_path, files = zip_files_rel, zip = Sys.which("zip"))

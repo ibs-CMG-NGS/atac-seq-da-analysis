@@ -11,20 +11,27 @@ nf_params_path: "/home/ngs/ngs-pipeline/atac-seq-pipeline/params_ben.yaml"
 # -------------------------
 # Project Settings
 # -------------------------
+# ── Researcher & Project Metadata ────────────────────────────────
+researcher: ["ben"]
+primary_researcher: "ben"
+project_name: "2026-04-ben-mouse-atac"
+analysis_date: "2026-04-30"
+
 species: "mouse"
 
 # -------------------------
 # File Paths
 # -------------------------
+# post_pipeline이 data/2026-ben-mouse-atac/(analysis_ready symlink)로 전달한 입력만 참조
 # nf-core/atacseq merged_library 수준 (생물학적 replicate per sample)
-count_matrix_path: "/media/ngs/MainStorage/ygkim/2026/2026-ben-mouse-atac/results/bwa/merged_library/macs2/broad_peak/consensus/consensus_peaks.mLb.clN.featureCounts.txt"
-peak_info_path: "/media/ngs/MainStorage/ygkim/2026/count_matrix/ben_peak_info.csv"
+count_matrix_path: "data/2026-ben-mouse-atac/consensus/consensus_peaks.mLb.clN.featureCounts.txt"
+peak_info_path: "data/2026-ben-mouse-atac/ben_peak_info.csv"
 
 # consensus peaks BED (HOMER/motif 분석 입력)
-consensus_peaks_path: "/media/ngs/MainStorage/ygkim/2026/2026-ben-mouse-atac/results/bwa/merged_library/macs2/broad_peak/consensus/consensus_peaks.mLb.clN.bed"
+consensus_peaks_path: "data/2026-ben-mouse-atac/consensus/consensus_peaks.mLb.clN.bed"
 
 # 샘플 메타데이터 (sample_id 열이 featureCounts 컬럼명과 일치해야 함)
-metadata_path: "data/2026-ben-mouse-atac/metadata.csv"
+metadata_path: "data/2026-ben-mouse-atac/ben_sample_metadata.csv"
 
 output_dir: "output/2026-ben-mouse-atac"
 
@@ -183,8 +190,8 @@ timecourse:
 # ── BigWig collection ─────────────────────────────────────────────
 bigwig:
   collect:              true
-  merged_replicate_dir: "/media/ngs/MainStorage/ygkim/2026/2026-ben-mouse-atac/results/bwa/merged_replicate/bigwig"
-  merged_library_dir:   "/media/ngs/MainStorage/ygkim/2026/2026-ben-mouse-atac/results/bwa/merged_library/bigwig"
+  merged_replicate_dir: "data/2026-ben-mouse-atac/bigwig/merged_replicate"
+  merged_library_dir:   "data/2026-ben-mouse-atac/bigwig/merged_library"
 
 # -------------------------
 # IGV Bundle (optional)

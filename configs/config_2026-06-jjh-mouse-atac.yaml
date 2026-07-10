@@ -1,0 +1,203 @@
+# =============================================================
+# ATAC-Seq Differential Accessibility (DA) Analysis - Config
+# Project : 2026-06-jjh-mouse-atac
+# Species : mouse (mm10)
+# Conditions: HP-Ctrl, HP-10min, HP-1H, HP-4H (n=4 replicates each)
+# =============================================================
+
+# ── nf-core/atacseq params (methods section용) ───────────────────
+nf_params_path: "/home/ngs/ngs-pipeline/atac-seq-pipeline/params_2026-06-jjh-mouse-atac.yaml"
+
+# -------------------------
+# Project Settings
+# -------------------------
+# ── Researcher & Project Metadata ────────────────────────────────
+researcher: ["jjh"]
+primary_researcher: "jjh"
+project_name: "2026-06-jjh-mouse-atac"
+analysis_date: "2026-06-30"
+
+species: "mouse"
+
+# -------------------------
+# File Paths
+# -------------------------
+# post_pipeline이 data/2026-06-jjh-mouse-atac/(analysis_ready symlink)로 전달한 입력만 참조
+count_matrix_path: "data/2026-06-jjh-mouse-atac/consensus/consensus_peaks.mLb.clN.featureCounts.txt"
+peak_info_path: "data/2026-06-jjh-mouse-atac/jjh_peak_info.csv"
+consensus_peaks_path: "data/2026-06-jjh-mouse-atac/consensus/consensus_peaks.mLb.clN.bed"
+metadata_path: "data/2026-06-jjh-mouse-atac/jjh_sample_metadata.csv"
+
+output_dir: "output/2026-06-jjh-mouse-atac"
+
+# -------------------------
+# DA Analysis Parameters
+# -------------------------
+da_analysis:
+  method: "DESeq2"
+
+  # 단순 처리 비교 - 배치 효과가 확인되면 "~ batch + condition"으로 변경
+  design_formula: "~ condition"
+
+  group_variable: "condition"
+
+  # 각 시점 vs Ctrl (compare_group, base_group)
+  pairwise_comparisons:
+    - ["HP-10min", "HP-Ctrl"]
+    - ["HP-1H",    "HP-Ctrl"]
+    - ["HP-4H",    "HP-Ctrl"]
+
+  padj_cutoff: 0.05
+  log2fc_cutoff: 1.0
+
+  # Peak 필터링: n=4 replicate 실험 → 최소 2개 샘플에서 10 read 이상
+  min_peak_count: 10
+  min_sample_n: 2
+
+# -------------------------
+# Peak Annotation & Enrichment
+# -------------------------
+enrichment:
+  gene_lists: ["total", "up", "down"]
+  go_ontologies: ["BP", "CC", "MF"]
+
+  tss_distance: 10000
+
+  pvalue_cutoff: 0.05
+  qvalue_cutoff: 0.25
+  min_gs_size: 5
+  max_gs_size: 500
+  min_gene_count: 2
+  plot_top_n: 15
+
+# -------------------------
+# Motif Analysis (HOMER)
+# -------------------------
+motif:
+  run_motif: true
+
+  # mm39 genome은 mm10 TxDb/HOMER genome으로 대체 사용
+  homer_genome: "mm10"
+
+  gene_lists: ["up", "down"]
+  homer_options: "-size 200 -mask"
+
+# -------------------------
+# chromVAR (TF activity, optional)
+# -------------------------
+chromvar:
+  run_chromvar: true
+  jaspar_collection: "CORE"
+  top_tfs_n: 30
+  n_workers: 4
+
+# -------------------------
+# QC Plots Settings
+# -------------------------
+qc_plots:
+  generate_global_qc: true
+  generate_pairwise_qc: true
+  sample_distance_method: "euclidean"
+  top_peaks_n: 500
+  ma_plot_ylim: [-5, 5]
+  heatmap_cluster_rows: true
+  heatmap_cluster_cols: true
+
+# -------------------------
+# Annotation Databases (자동 설정 - 수정 불필요)
+# -------------------------
+databases:
+  human:
+    organism_db: "org.Hs.eg.db"
+    kegg_code: "hsa"
+    txdb: "TxDb.Hsapiens.UCSC.hg38.knownGene"
+    bsgenome: "BSgenome.Hsapiens.UCSC.hg38"
+  mouse:
+    organism_db: "org.Mm.eg.db"
+    kegg_code: "mmu"
+    txdb: "TxDb.Mmusculus.UCSC.mm10.knownGene"
+    bsgenome: "BSgenome.Mmusculus.UCSC.mm10"
+
+# -------------------------
+# Plot Aesthetics
+# -------------------------
+plot_aesthetics:
+  volcano:
+    title: "Volcano Plot"
+    up_color: "#FF5733"
+    down_color: "#3375FF"
+    base_color: "grey"
+    point_size: 2.0
+    label_top_n: 0
+    base_font_size: 14
+
+  dotplot:
+    x_axis_variable: "GeneRatio"
+    show_n_categories: 15
+    font_size: 12
+    low_color: "#FFC300"
+    high_color: "#C70039"
+
+# -------------------------
+# GO Bar Plot Settings
+# -------------------------
+go_barplot:
+  top_n: 10
+  namespaces: ["BP", "CC", "MF"]
+  colors:
+    BP: "#E57373"
+    CC: "#64B5F6"
+    MF: "#81C784"
+
+# -------------------------
+# Export Options
+# -------------------------
+export:
+  export_to_excel: true
+
+# -------------------------
+# CMG-SeqViewer Export
+# -------------------------
+seqviewer:
+  run_export: true
+
+# -------------------------
+# Peak Overlap Analysis (optional)
+# -------------------------
+peak_overlap:
+  run_overlap: true
+  min_peaks_for_go: 20
+  go_ontology: "BP"
+  venn_subsets:
+    - ["HP-10min_vs_HP-Ctrl", "HP-1H_vs_HP-Ctrl", "HP-4H_vs_HP-Ctrl"]
+
+# -------------------------
+# Time-course Analysis (optional, time-series designs only)
+# -------------------------
+timecourse:
+  run_timecourse: true
+  time_order: ["HP-Ctrl", "HP-10min", "HP-1H", "HP-4H"]
+  time_hours:  [0.0, 0.1667, 1.0, 4.0]
+  n_clusters: null
+  cluster_method: "kmeans"
+  go_ontology: "BP"
+  min_peaks_for_go: 50
+
+# ── BigWig collection ─────────────────────────────────────────────
+bigwig:
+  collect:              true
+  merged_replicate_dir: "data/2026-06-jjh-mouse-atac/bigwig/merged_replicate"
+  merged_library_dir:   "data/2026-06-jjh-mouse-atac/bigwig/merged_library"
+
+# -------------------------
+# IGV Bundle (optional)
+# -------------------------
+igv_bundle:
+  run_bundle: true
+
+# ── Upload to Google Drive ────────────────────────────────────────
+# 분석 완료 후 결과를 확인하고 별도로 활성화 (외부 업로드라 기본 false로 둠)
+upload:
+  run_upload: true
+  remote: "gd_pargilbong:"
+  dest_folder: "CMG_folder/Data/03_ATAC-SEQ"

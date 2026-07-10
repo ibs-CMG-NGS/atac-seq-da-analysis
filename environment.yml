@@ -68,3 +68,4 @@ dependencies:
 
   # ── System ────────────────────────────────────────────────
   - bedtools
+  - rclone   # upload.run_upload: true (Google Drive 업로드)

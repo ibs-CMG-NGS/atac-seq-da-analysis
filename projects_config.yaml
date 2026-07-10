@@ -1,0 +1,61 @@
+# ============================================================
+# ATAC-Seq DA Analysis Batch Execution Configuration
+# ============================================================
+# 여러 프로젝트를 배치로 실행하기 위한 설정
+# 새 프로젝트 추가 시 이 파일에만 항목을 추가하면 됨
+
+projects:
+  - name: "2025-ljh-hiy-mouse-atac"
+    config_file: "config_2025-ljh-hiy-mouse.yaml"
+    enabled: true
+    description: "2025 LJH/HIY mouse ATAC-seq analysis"
+
+  - name: "2026-ben-mouse-atac"
+    config_file: "config_2026-ben-mouse.yaml"
+    enabled: true
+    description: "2026 BEN mouse ATAC-seq analysis"
+
+  - name: "2026-ljh-hiy-human-atac"
+    config_file: "config_2026-ljh-hiy-human-atac.yaml"
+    enabled: true
+    description: "2026 LJH/HIY human ATAC-seq analysis"
+
+  - name: "2026-pym-mouse-atac"
+    config_file: "config_2026-pym-mouse.yaml"
+    enabled: true
+    description: "2026 PYM mouse ATAC-seq analysis"
+
+  - name: "2026-06-jjh-mouse-atac"
+    config_file: "config_2026-06-jjh-mouse-atac.yaml"
+    enabled: true
+    description: "2026-06 JJH mouse ATAC-seq analysis"
+
+# ============================================================
+# Execution Settings
+# ============================================================
+execution:
+  # Snakemake 코어 수
+  cores: 8
+
+  # 동시에 실행할 최대 프로젝트 수 (병렬도)
+  # 예: max_parallel=2 → 최대 2개 프로젝트 동시 실행
+  max_parallel: 2
+
+  # 로그 출력 디렉토리
+  log_dir: "/tmp/snakemake_batch_logs"
+
+  # Snakemake 추가 옵션 (선택사항)
+  extra_args: ""
+  # extra_args 예시:
+  # - "--dryrun"              # dry-run 모드
+  # - "--unlock"              # 잠긴 working directory 해제
+  # - ""                      # 기본 실행
+
+# ============================================================
+# Notification Settings
+# ============================================================
+notifications:
+  # 완료 후 알림 (선택사항)
+  enabled: false
+  # email: "user@example.com"
+  # slack_webhook: "https://hooks.slack.com/..."

@@ -9,6 +9,17 @@
 # 분석할 종을 선택합니다: "human" 또는 "mouse"
 species: "mouse"
 
+# ── Researcher & Project Metadata (SeqViewer manifest용) ──────────
+# researcher: 분석 담당자 이니셜/이름 (배열, 복수 가능)
+# primary_researcher: project_name에 포함될 대표자 (한 명)
+# project_name: YYYY-MM-user-organism-type 형식 (폴더명과 일치)
+#   예: "2026-06-ljh-human-atac"
+# analysis_date: 분석 실행일 (YYYY-MM-DD)
+researcher: ["user"]
+primary_researcher: "user"
+project_name: "2026-user-organism-type"
+analysis_date: "2026-01-01"
+
 # ── nf-core/atacseq params (methods section용, 없으면 null) ──────
 nf_params_path: null
 

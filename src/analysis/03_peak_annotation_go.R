@@ -128,29 +128,44 @@ parse_peaks_to_gr <- function(peak_ids) {
     missing <- length(peak_ids) - nrow(info)
     if (missing > 0) message(sprintf("  %d개 peak ID를 peak_info에서 찾을 수 없어 제외됨", missing))
     chr <- info$chr
-    if (!grepl("^chr", chr[1])) chr <- paste0("chr", chr)
-    return(GRanges(
+    # 첫 peak 하나만 보고 전체에 prefix를 붙이면, 정렬 순서상 scaffold가
+    # 먼저 나올 때 이미 "chr"가 붙은 표준 염색체까지 "chrchr1"로 중복
+    # prefix되는 버그가 있었음 — 원소별로 없는 것만 붙이도록 수정
+    chr <- ifelse(grepl("^chr", chr), chr, paste0("chr", chr))
+    gr <- GRanges(
       seqnames = chr,
       ranges   = IRanges(start = as.integer(info$start), end = as.integer(info$end)),
       peak_id  = info$peak_id
-    ))
+    )
+  } else {
+    # chr:start-end 형식 파싱 (fallback)
+    parts <- strsplit(peak_ids, "[:-]")
+    valid <- sapply(parts, length) == 3
+    if (!all(valid)) {
+      message(sprintf("  %d개 peak ID를 파싱할 수 없어 제외됨", sum(!valid)))
+    }
+    parts <- parts[valid]
+    if (length(parts) == 0) return(GRanges())
+    gr <- GRanges(
+      seqnames = sapply(parts, `[[`, 1),
+      ranges   = IRanges(
+        start = as.integer(sapply(parts, `[[`, 2)),
+        end   = as.integer(sapply(parts, `[[`, 3))
+      ),
+      peak_id  = peak_ids[valid]
+    )
   }
-  # chr:start-end 형식 파싱 (fallback)
-  parts <- strsplit(peak_ids, "[:-]")
-  valid <- sapply(parts, length) == 3
-  if (!all(valid)) {
-    message(sprintf("  %d개 peak ID를 파싱할 수 없어 제외됨", sum(!valid)))
+
+  # 표준 염색체만 유지 (GRCh38/GRCm39 primary_assembly의 unplaced/alt scaffold
+  # accession 등 TxDb seqlevels에 없는 항목은 annotatePeak()에서
+  # "no sequence levels in common" 오류를 유발하므로 제외)
+  keep <- as.character(seqnames(gr)) %in% GenomeInfoDb::standardChromosomes(txdb)
+  if (!all(keep)) {
+    message(sprintf("  표준 염색체만 유지: %d -> %d peaks (scaffold/alt %d개 제외)",
+                     length(gr), sum(keep), sum(!keep)))
+    gr <- gr[keep]
   }
-  parts <- parts[valid]
-  if (length(parts) == 0) return(GRanges())
-  GRanges(
-    seqnames = sapply(parts, `[[`, 1),
-    ranges   = IRanges(
-      start = as.integer(sapply(parts, `[[`, 2)),
-      end   = as.integer(sapply(parts, `[[`, 3))
-    ),
-    peak_id  = peak_ids[valid]
-  )
+  gr
 }
 
 # ── Peak → Gene mapping via ChIPseeker ────────────────────────

@@ -173,6 +173,13 @@ organism  <- config$species %||% ""
 condition <- paste(compare_group, "vs", base_group)
 da_alias  <- paste(condition, "DA")
 
+# ── 메타데이터 표준화 (ATAC_PIPELINE_SEQVIEWER_PACKAGING.md 요구사항) ─
+# genome_build: igv_bundle$genome 명시값 우선, 없으면 species 기본 게놈
+# peak_caller : nf-core/atacseq 파이프라인은 항상 MACS2로 peak calling
+genome_map   <- c(human = "hg38", mouse = "mm10")
+genome_build <- config$igv_bundle$genome %||% genome_map[[organism]] %||% NA_character_
+peak_caller  <- "MACS2"
+
 da_info   <- write_parquet_dataset(da_std, da_alias, datasets_dir)
 
 padj_cut <- config$da_analysis$padj_cutoff   %||% 0.05
@@ -193,6 +200,8 @@ da_entry <- list(
   assay_type           = "atac-seq",                     # ATAC 전용
   experiment_condition = condition,
   organism             = organism,
+  genome_build         = genome_build,
+  peak_caller          = peak_caller,
   cell_type            = "",
   tissue               = "",
   timepoint            = "",
@@ -204,7 +213,12 @@ da_entry <- list(
   import_date          = format(Sys.time(), "%Y-%m-%dT%H:%M:%S"),
   file_path            = da_info$filename,
   notes                = paste0(config$da_analysis$method %||% "DESeq2"),
-  tags                 = as.list(c("DA", "ATAC", compare_group, base_group))
+  # ── 연구자·프로젝트 메타데이터 ──
+  researcher           = config$researcher %||% list(),
+  project_name         = config$project_name %||% NA_character_,
+  analysis_date        = config$analysis_date %||% NA_character_,
+  # ── tags에 researcher 자동 추가 ──
+  tags                 = as.list(c("DA", "ATAC", compare_group, base_group, config$researcher %||% NULL))
 )
 cat(sprintf("DA parquet saved: %s (%d peaks, %d significant)\n",
             da_info$filename, nrow(da_std), sig_count))
@@ -271,6 +285,8 @@ if (file.exists(go_xlsx)) {
       assay_type           = "atac-seq",
       experiment_condition = condition,
       organism             = organism,
+      genome_build         = genome_build,
+      peak_caller          = peak_caller,
       cell_type            = "",
       tissue               = "",
       timepoint            = "",
@@ -280,7 +296,10 @@ if (file.exists(go_xlsx)) {
       import_date          = format(Sys.time(), "%Y-%m-%dT%H:%M:%S"),
       file_path            = go_info$filename,
       notes                = "clusterProfiler enrichGO + enrichKEGG (peak-associated genes)",
-      tags                 = as.list(c("GO", "KEGG", "ATAC", compare_group, base_group))
+      researcher           = config$researcher %||% list(),
+      project_name         = config$project_name %||% NA_character_,
+      analysis_date        = config$analysis_date %||% NA_character_,
+      tags                 = as.list(c("GO", "KEGG", "ATAC", compare_group, base_group, config$researcher %||% NULL))
     )
     cat(sprintf("GO+KEGG parquet saved: %s (%d terms)\n",
                 go_info$filename, nrow(go_combined)))
@@ -320,6 +339,8 @@ if (run_motif || run_ame) {
       assay_type           = "atac-seq",
       experiment_condition = condition,
       organism             = organism,
+      genome_build         = genome_build,
+      peak_caller          = peak_caller,
       cell_type            = "",
       tissue               = "",
       timepoint            = "",
@@ -331,8 +352,11 @@ if (run_motif || run_ame) {
       notes                = sprintf("Tools: %s; Directions: %s",
                                      tools_used,
                                      paste(sort(unique(motif_combined$direction)), collapse = "+")),
+      researcher           = config$researcher %||% list(),
+      project_name         = config$project_name %||% NA_character_,
+      analysis_date        = config$analysis_date %||% NA_character_,
       tags                 = as.list(c("Motif", "ATAC", compare_group, base_group,
-                                       sort(unique(motif_combined$tool))))
+                                       sort(unique(motif_combined$tool)), config$researcher %||% NULL))
     )
     cat(sprintf("Motif parquet saved: %s (%d entries, tools: %s)\n",
                 motif_info$filename, nrow(motif_combined), tools_used))
@@ -376,6 +400,8 @@ if (config$chromvar$run_chromvar %||% FALSE) {
         assay_type           = "atac-seq",
         experiment_condition = condition,
         organism             = organism,
+        genome_build         = genome_build,
+        peak_caller          = peak_caller,
         cell_type            = "",
         tissue               = "",
         timepoint            = "",
@@ -387,7 +413,10 @@ if (config$chromvar$run_chromvar %||% FALSE) {
         import_date          = format(Sys.time(), "%Y-%m-%dT%H:%M:%S"),
         file_path            = chromvar_info$filename,
         notes                = "chromVAR Wilcoxon differential TF activity (JASPAR2020)",
-        tags                 = as.list(c("chromVAR", "TF", "ATAC", compare_group, base_group))
+        researcher           = config$researcher %||% list(),
+        project_name         = config$project_name %||% NA_character_,
+        analysis_date        = config$analysis_date %||% NA_character_,
+        tags                 = as.list(c("chromVAR", "TF", "ATAC", compare_group, base_group, config$researcher %||% NULL))
       )
       cat(sprintf("chromVAR DiffTF parquet saved: %s (%d TFs, %d sig)\n",
                   chromvar_info$filename, nrow(cv_std), n_sig_cv))
@@ -423,6 +452,8 @@ if (config$tobias$run_tobias %||% FALSE) {
         assay_type           = "atac-seq",
         experiment_condition = condition,
         organism             = organism,
+        genome_build         = genome_build,
+        peak_caller          = peak_caller,
         cell_type            = "",
         tissue               = "",
         timepoint            = "",
@@ -434,8 +465,11 @@ if (config$tobias$run_tobias %||% FALSE) {
         import_date          = format(Sys.time(), "%Y-%m-%dT%H:%M:%S"),
         file_path            = tobias_info$filename,
         notes                = "TOBIAS BINDetect TF footprinting (Tn5-bias corrected)",
+        researcher           = config$researcher %||% list(),
+        project_name         = config$project_name %||% NA_character_,
+        analysis_date        = config$analysis_date %||% NA_character_,
         tags                 = as.list(c("TOBIAS", "Footprint", "TF", "ATAC",
-                                         compare_group, base_group))
+                                         compare_group, base_group, config$researcher %||% NULL))
       )
       cat(sprintf("TOBIAS footprint parquet saved: %s (%d TFs, %d sig)\n",
                   tobias_info$filename, nrow(tobias_std), n_sig_tb))

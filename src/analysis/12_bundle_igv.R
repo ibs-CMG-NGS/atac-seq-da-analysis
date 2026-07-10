@@ -32,8 +32,8 @@ link_bigwig <- function(src_dir, label) {
   }
   files <- list.files(src_dir, pattern = "\\.bigWig$", full.names = TRUE)
   dst   <- file.path(bw_dir, basename(files))
-  ok    <- file.symlink(normalizePath(files), dst)
-  message(sprintf("  %s: %d개 bigWig 링크", label, sum(ok)))
+  ok    <- file.copy(normalizePath(files), dst, overwrite = TRUE)
+  message(sprintf("  %s: %d개 bigWig 복사", label, sum(ok)))
   basename(files)[ok]
 }
 
@@ -47,8 +47,8 @@ bw_names <- c(
 consensus_path   <- config$consensus_peaks_path %||% NULL
 consensus_linked <- !is.null(consensus_path) && file.exists(consensus_path)
 if (consensus_linked) {
-  file.symlink(normalizePath(consensus_path), file.path(bundle_dir, "consensus_peaks.bed"))
-  message("consensus_peaks.bed 링크 완료")
+  file.copy(normalizePath(consensus_path), file.path(bundle_dir, "consensus_peaks.bed"), overwrite = TRUE)
+  message("consensus_peaks.bed 복사 완료")
 } else {
   message("consensus_peaks_path 없음 — 건너뜀")
 }
@@ -61,13 +61,13 @@ for (pair in pairs) {
   src <- file.path(output_dir, "pairwise", pair, "sig_peaks_igv.bed")
   if (file.exists(src) && file.size(src) > 0) {
     dst_name <- sprintf("%s_sig_peaks.bed", pair)
-    file.symlink(normalizePath(src), file.path(peaks_dir, dst_name))
+    file.copy(normalizePath(src), file.path(peaks_dir, dst_name), overwrite = TRUE)
     pair_beds <- c(pair_beds, dst_name)
   } else {
     message(sprintf("  경고: %s 없음 — 건너뜀", src))
   }
 }
-message(sprintf("DA significant peaks BED: %d개 링크", length(pair_beds)))
+message(sprintf("DA significant peaks BED: %d개 복사", length(pair_beds)))
 
 # ── IGV session XML ──────────────────────────────────────────────
 genome_map <- c(human = "hg38", mouse = "mm10")

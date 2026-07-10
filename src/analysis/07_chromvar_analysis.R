@@ -87,6 +87,19 @@ if (!any(grepl("^chr", chr_names))) {
   chr_names <- paste0("chr", chr_names)
   message("  'chr' prefix 추가 (UCSC 형식)")
 }
+
+# 표준 염색체만 유지 (GRCh38/GRCm39 primary_assembly의 unplaced/alt scaffold
+# accession들 — 예: GL000008.2, KI270762v1_alt — 은 UCSC BSgenome에 없거나
+# 이름이 달라 addGCBias()에서 실패하므로 제외)
+keep_chr <- chr_names %in% GenomeInfoDb::standardChromosomes(bsgenome)
+if (!all(keep_chr)) {
+  message(sprintf("  표준 염색체만 유지: %d -> %d peaks (scaffold/alt %d개 제외)",
+                   length(keep_chr), sum(keep_chr), sum(!keep_chr)))
+  count_matrix <- count_matrix[keep_chr, , drop = FALSE]
+  peak_info    <- peak_info[keep_chr, , drop = FALSE]
+  chr_names    <- chr_names[keep_chr]
+}
+
 peaks_gr <- GRanges(
   seqnames = chr_names,
   ranges   = IRanges(start = as.integer(peak_info$Start),
