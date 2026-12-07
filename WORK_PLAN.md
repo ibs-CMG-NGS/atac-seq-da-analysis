@@ -220,7 +220,7 @@ HOMER와 chromVAR는 "peak가 열려있다"는 사실로부터 TF motif를 추�
 
 TOBIAS는 Python 기반으로 별도 conda 환경 또는 현재 환경에 추가 설치가 필요:
 ```bash
-conda install -c bioconda tobias
+conda install --override-channels -c conda-forge -c bioconda tobias
 ```
 
 config에 추가할 키:
