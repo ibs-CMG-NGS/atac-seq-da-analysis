@@ -37,3 +37,6 @@ knownResults/
 .DS_Store
 Thumbs.db
 *:Zone.Identifier
+
+# ── Delivered one-off request result bundles (data, not code) ──
+raw_data/
