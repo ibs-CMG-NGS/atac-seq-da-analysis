@@ -43,6 +43,9 @@ output_dir: "output/2026-pym-mouse-atac"
 da_analysis:
   method: "DESeq2"
 
+  # Omnibus test (docs/plan_masigpro_degpatterns_upgrade.md §3A) — coaccessibility_modules(§3C)의 입력
+  run_omnibus_test: true
+
   # 단순 처리 비교 - 배치 효과가 확인되면 "~ batch + condition"으로 변경
   design_formula: "~ condition"
 
@@ -76,6 +79,26 @@ enrichment:
   qvalue_cutoff: 0.25
   min_gs_size: 5
   max_gs_size: 500
+
+  # Cross-Condition GO 비교 (3개 조건: GABA/H2O2_1uM/H2O2_10uM vs Veh — 자연스러운 2분할
+  # 없어 groups 없이 공통 term 분석만 수행)
+  cross_condition:
+    enabled: true
+    go_ontologies: [BP, KEGG]
+    fdr_cutoff: 0.05
+    fold_enrichment_cutoff: 2.0
+    min_conditions_common: null
+    sparsity_warn_threshold: 20
+    gene_overlap_jaccard_warn: 0.3
+    visualization:
+      enabled: true
+      dotplot_max_terms: 60
+      cluster_terms: true
+      cluster_method: average
+    semantic_filtering:
+      enabled: true
+      method: null
+      threshold: null
   min_gene_count: 2
   plot_top_n: 15
 
@@ -180,6 +203,15 @@ peak_overlap:
   venn_subsets:
     - ["GABA_vs_Veh", "H2O2_1uM_vs_Veh", "H2O2_10uM_vs_Veh"]
 
+  # degPatterns 기반 co-accessibility module (docs/plan_masigpro_degpatterns_upgrade.md §3C)
+  coaccessibility_modules:
+    enabled: true
+    padj_cutoff: 1.0e-6
+    min_peaks: 10
+    max_peaks: 5000
+    min_cluster_size: 5
+    include_groups: null
+
 # -------------------------
 # Time-course Analysis (optional, time-series designs only)
 # -------------------------
@@ -202,4 +234,4 @@ igv_bundle:
 upload:
   run_upload: true
   remote: "gd_pargilbong:"
-  dest_folder: "CMG_folder/Data/03_ATAC-SEQ"
+  dest_folder: "CMG_folder/02_Data/03_ATAC-SEQ"

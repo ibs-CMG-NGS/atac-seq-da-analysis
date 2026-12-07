@@ -2,7 +2,7 @@ name: atac-seq-da-analysis
 channels:
   - conda-forge
   - bioconda
-  - defaults
+  - nodefaults
 dependencies:
   # ── Python & Snakemake ──────────────────────────────────────
   - python=3.11
@@ -48,6 +48,27 @@ dependencies:
   - bioconductor-org.hs.eg.db
   - bioconductor-org.mm.eg.db
 
+  # ── R: GO Term Clustering (Jaccard treeplot) ──────────────
+  - bioconductor-ggtree       # treeplot() 렌더링
+  - r-shadowtext              # treeplot 라벨 렌더링
+
+  # ── R: rrvgo (GO 의미론적 축약) ────────────────────────────
+  - bioconductor-rrvgo
+  - bioconductor-gosemsim
+  - bioconductor-hdo.db       # enrichplot 의미 유사도 계산 의존성
+  - bioconductor-go.db
+  - r-igraph
+  - r-ggraph
+
+  # ── R: Cross-Condition GO 비교 (UpSet plot) ────────────────
+  - r-ggupset
+
+  # ── R: DA pair 단일 조합 figure (ggplot2 네이티브 treemap) ─
+  - r-treemapify
+
+  # ── R: cross-species ortholog 매핑 (offline, curated) ──────
+  - r-babelgene
+
   # ── R: Bioconductor - chromVAR (TF activity) ──────────────
   - bioconductor-chromvar
   - bioconductor-motifmatchr
@@ -62,6 +83,12 @@ dependencies:
 
   # ── R: Time-course Analysis ───────────────────────────────
   - r-factoextra
+
+  # ── R: maSigPro / degPatterns (omnibus/시계열 통계 검정) ──────
+  - bioconductor-masigpro
+  - bioconductor-degreport
+  - bioconductor-edger
+  - r-mass
 
   # ── External: HOMER (motif analysis) ──────────────────────
   - homer

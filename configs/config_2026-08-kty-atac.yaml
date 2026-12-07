@@ -1,0 +1,187 @@
+# =============================================================
+# ATAC-Seq Differential Accessibility (DA) Analysis - Config
+# Project : 2026-08-kty-atac
+# Species : human (GRCh38 / hg38)
+# Conditions: mock (n=3), Axl_ICD (n=2 usable; REP2 excluded, low depth QC FAIL)
+# =============================================================
+
+# ── nf-core/atacseq params (methods section용) ───────────────────
+nf_params_path: "/home/ngs/ngs-pipeline/atac-seq-pipeline/params_2026-08-kty-atac.yaml"
+
+# -------------------------
+# Project Settings
+# -------------------------
+researcher: ["kty"]
+primary_researcher: "kty"
+project_name: "2026-08-kty-atac"
+analysis_date: "2026-08-26"
+
+species: "human"
+
+# -------------------------
+# File Paths
+# -------------------------
+# post_pipeline이 data/2026-08-kty-atac/(analysis_ready symlink)로 전달한 입력만 참조
+count_matrix_path: "data/2026-08-kty-atac/consensus/consensus_peaks.mLb.clN.featureCounts.txt"
+consensus_peaks_path: "data/2026-08-kty-atac/consensus/consensus_peaks.mLb.clN.bed"
+peak_info_path: "data/2026-08-kty-atac/kty_peak_info.csv"
+
+# Axl_ICD_REP2 condition = "Axl_ICD_EXCLUDED_lowdepth" (not "Axl_ICD"), so
+# 01_run_pairwise_da.R's group filter automatically drops it from every
+# pairwise_comparisons entry below. See atac-seq-post-pipeline/configs/
+# config_2026-08-kty-atac.yaml for the QC rationale.
+metadata_path: "data/2026-08-kty-atac/kty_sample_metadata.csv"
+
+output_dir: "output/2026-08-kty-atac"
+
+# -------------------------
+# DA Analysis Parameters
+# -------------------------
+da_analysis:
+  method: "DESeq2"
+  design_formula: "~ condition"
+  group_variable: "condition"
+
+  # Axl_ICD vs mock (compare_group, base_group). Axl_ICD effectively n=2 (REP1, REP3).
+  pairwise_comparisons:
+    - ["Axl_ICD", "mock"]
+
+  padj_cutoff: 0.05
+  log2fc_cutoff: 0.5
+
+  # mock: n=3, Axl_ICD: n=2 usable reps -> require signal in at least 2 samples
+  min_peak_count: 10
+  min_sample_n: 2
+
+# -------------------------
+# Peak Annotation & Enrichment
+# -------------------------
+enrichment:
+  gene_lists: ["total", "up", "down"]
+  go_ontologies: ["BP", "CC", "MF"]
+  tss_distance: 10000
+  pvalue_cutoff: 0.05
+  qvalue_cutoff: 0.25
+  min_gs_size: 5
+  max_gs_size: 500
+  min_gene_count: 2
+  plot_top_n: 15
+
+# -------------------------
+# Motif Analysis (HOMER)
+# -------------------------
+motif:
+  run_motif: true
+  homer_genome: "hg38"
+  gene_lists: ["up", "down"]
+  homer_options: "-size 200 -mask"
+
+# -------------------------
+# chromVAR (TF activity, optional)
+# -------------------------
+chromvar:
+  run_chromvar: true
+  jaspar_collection: "CORE"
+  top_tfs_n: 30
+  n_workers: 4
+
+# -------------------------
+# QC Plots Settings
+# -------------------------
+qc_plots:
+  generate_global_qc: true
+  generate_pairwise_qc: true
+  sample_distance_method: "euclidean"
+  top_peaks_n: 500
+  ma_plot_ylim: [-5, 5]
+  heatmap_cluster_rows: true
+  heatmap_cluster_cols: true
+
+# -------------------------
+# Annotation Databases (자동 설정 - 수정 불필요)
+# -------------------------
+databases:
+  human:
+    organism_db: "org.Hs.eg.db"
+    kegg_code: "hsa"
+    txdb: "TxDb.Hsapiens.UCSC.hg38.knownGene"
+    bsgenome: "BSgenome.Hsapiens.UCSC.hg38"
+  mouse:
+    organism_db: "org.Mm.eg.db"
+    kegg_code: "mmu"
+    txdb: "TxDb.Mmusculus.UCSC.mm10.knownGene"
+    bsgenome: "BSgenome.Mmusculus.UCSC.mm10"
+
+# -------------------------
+# Plot Aesthetics
+# -------------------------
+plot_aesthetics:
+  volcano:
+    title: "Volcano Plot"
+    up_color: "#FF5733"
+    down_color: "#3375FF"
+    base_color: "grey"
+    point_size: 2.0
+    label_top_n: 0
+    base_font_size: 14
+
+  dotplot:
+    x_axis_variable: "GeneRatio"
+    show_n_categories: 15
+    font_size: 12
+    low_color: "#FFC300"
+    high_color: "#C70039"
+
+# -------------------------
+# GO Bar Plot Settings
+# -------------------------
+go_barplot:
+  top_n: 10
+  namespaces: ["BP", "CC", "MF"]
+  colors:
+    BP: "#E57373"
+    CC: "#64B5F6"
+    MF: "#81C784"
+
+# -------------------------
+# Export Options
+# -------------------------
+export:
+  export_to_excel: true
+
+# -------------------------
+# CMG-SeqViewer Export
+# -------------------------
+seqviewer:
+  run_export: true
+
+# -------------------------
+# Peak Overlap Analysis (optional)
+# -------------------------
+peak_overlap:
+  run_overlap: false
+
+# -------------------------
+# Time-course Analysis (optional, time-series designs only)
+# -------------------------
+timecourse:
+  run_timecourse: false
+
+# ── BigWig collection ─────────────────────────────────────────────
+bigwig:
+  collect: true
+  merged_replicate_dir: "data/2026-08-kty-atac/bigwig/merged_replicate"
+  merged_library_dir:   "data/2026-08-kty-atac/bigwig/merged_library"
+
+# -------------------------
+# IGV Bundle (optional)
+# -------------------------
+igv_bundle:
+  run_bundle: true
+
+# ── Upload to Google Drive ────────────────────────────────────────
+# 기본 비활성화 — 실행 전에 사용자 확인 필요 (외부 공유 액션)
+upload:
+  run_upload: true
+  remote: "gd_pargilbong:"
+  dest_folder: "CMG_folder/02_Data/03_ATAC-SEQ"

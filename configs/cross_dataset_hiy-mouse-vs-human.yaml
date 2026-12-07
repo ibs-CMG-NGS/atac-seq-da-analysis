@@ -1,0 +1,53 @@
+# =============================================================
+# Cross-Dataset(종 간) GO Term 비교 - Config
+# docs/plan_cross_dataset_atac_comparison.md §2(scope C)
+#
+# 2025-ljh-hiy-mouse-atac(mm39) vs 2026-ljh-hiy-human-atac(hg38)
+# 대응 pair 4개(Acute_1D/3D, Chronic_24H/48H each vs Control) GO term 비교.
+# =============================================================
+
+output_dir: "output/cross_species_hiy-mouse-vs-human"
+
+datasets:
+  - label: "mouse"
+    config: "configs/config_2025-ljh-hiy-mouse.yaml"
+  - label: "human"
+    config: "configs/config_2026-ljh-hiy-human-atac.yaml"
+
+pairs:
+  - "Acute_1D_vs_Control"
+  - "Acute_3D_vs_Control"
+  - "Chronic_24H_vs_Control"
+  - "Chronic_48H_vs_Control"
+
+go_ontologies: [BP, KEGG]
+fdr_cutoff: 0.05
+fold_enrichment_cutoff: 2.0
+sparsity_warn_threshold: 20
+gene_overlap_jaccard_warn: 0.3
+# min_datasets_common 미설정 시 기본값 = length(datasets) (전체 데이터셋 공통)
+
+semantic_filtering:
+  enabled: true
+  method: null      # null이면 각 프로젝트 config의 enrichment.rrvgo 설정을 따름(기본 "Rel")
+  threshold: null    # null이면 0.7
+
+visualization:
+  enabled: true
+  dotplot_max_terms: 60
+  cluster_terms: true
+  cluster_method: average
+
+# 22_compare_peak_annotation.R 전용 — "background"(padj/lfc 필터 이전 전체
+# consensus peak, 03_peak_annotation_go.R이 생성)를 "total"(유의 DA peak 전체)과
+# 함께 비교해, 배경 지형 차이와 DA peak 지형 차이를 구분해서 본다(2026-08-28 추가).
+peak_annotation_comparison:
+  gene_lists: ["background", "total"]
+
+# 23_compose_summary_figure.R 전용 — 20/21/22가 저장한 source-data CSV를 재사용해
+# 조합 figure(A~D 패널)를 만들 때 쓸 ontology/gene_list. B/C 패널은 config$pairs
+# 전부를 facet으로 표시한다(대표 pair 1개만 쓰던 이전 버전에서 변경, 2026-08-28).
+summary_figure:
+  ontology: "BP"
+  gene_list: "total"
+  top_n_terms: null   # null이면 candidate term(20의 common/flip/exclusive 결과) 전체 사용

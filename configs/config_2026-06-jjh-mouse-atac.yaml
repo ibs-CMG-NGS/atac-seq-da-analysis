@@ -36,6 +36,9 @@ output_dir: "output/2026-06-jjh-mouse-atac"
 da_analysis:
   method: "DESeq2"
 
+  # Omnibus test (docs/plan_masigpro_degpatterns_upgrade.md §3A) — coaccessibility_modules(§3C)의 입력
+  run_omnibus_test: true
+
   # 단순 처리 비교 - 배치 효과가 확인되면 "~ batch + condition"으로 변경
   design_formula: "~ condition"
 
@@ -68,6 +71,25 @@ enrichment:
   min_gs_size: 5
   max_gs_size: 500
   min_gene_count: 2
+
+  # Cross-Condition GO 비교 (3개 조건: 10min/1H/4H vs Ctrl — groups 없이 공통 term 분석만)
+  cross_condition:
+    enabled: true
+    go_ontologies: [BP, KEGG]
+    fdr_cutoff: 0.05
+    fold_enrichment_cutoff: 2.0
+    min_conditions_common: null
+    sparsity_warn_threshold: 20
+    gene_overlap_jaccard_warn: 0.3
+    visualization:
+      enabled: true
+      dotplot_max_terms: 60
+      cluster_terms: true
+      cluster_method: average
+    semantic_filtering:
+      enabled: true
+      method: null
+      threshold: null
   plot_top_n: 15
 
 # -------------------------
@@ -171,6 +193,15 @@ peak_overlap:
   venn_subsets:
     - ["HP-10min_vs_HP-Ctrl", "HP-1H_vs_HP-Ctrl", "HP-4H_vs_HP-Ctrl"]
 
+  # degPatterns 기반 co-accessibility module (docs/plan_masigpro_degpatterns_upgrade.md §3C)
+  coaccessibility_modules:
+    enabled: true
+    padj_cutoff: 1.0e-6
+    min_peaks: 10
+    max_peaks: 5000
+    min_cluster_size: 5
+    include_groups: null
+
 # -------------------------
 # Time-course Analysis (optional, time-series designs only)
 # -------------------------
@@ -182,6 +213,16 @@ timecourse:
   cluster_method: "kmeans"
   go_ontology: "BP"
   min_peaks_for_go: 50
+
+  # maSigPro 시계열 회귀 (K-means 경로와 병행, docs/plan_masigpro_degpatterns_upgrade.md §3B)
+  masigpro:
+    enabled: true
+    time_variable: "time_min"
+    series_variable: null
+    degree: "auto"
+    q_value: 0.05
+    rsq_cutoff: 0.8
+    pattern_k: 6
 
 # ── BigWig collection ─────────────────────────────────────────────
 bigwig:
@@ -200,4 +241,4 @@ igv_bundle:
 upload:
   run_upload: true
   remote: "gd_pargilbong:"
-  dest_folder: "CMG_folder/Data/03_ATAC-SEQ"
+  dest_folder: "CMG_folder/02_Data/03_ATAC-SEQ"

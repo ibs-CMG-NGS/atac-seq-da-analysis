@@ -1,0 +1,139 @@
+# =============================================================
+# ATAC-Seq Differential Accessibility (DA) Analysis - Config
+# Project : 2026-08-kty-atac-repro (reproducibility variant)
+# Species : human (GRCh38 / hg38)
+# Conditions: mock (n=3), Axl_ICD (n=2 usable; REP2 excluded, low depth QC FAIL)
+#
+# Differences vs config_2026-08-kty-atac.yaml (original run), to match the
+# published methods text:
+#   - 2nd-stage pipeline used MAPQ>=30 filter (was MAPQ>=1) and narrowPeak
+#     (was broadPeak) -- see params_2026-08-kty-atac-repro.yaml +
+#     conf_kty_repro_mapq30.config in atac-seq-pipeline repo.
+#   - DAR thresholds per researcher request: padj<0.10, |log2FC|>0.3
+#     (was padj<0.05, |log2FC|>0.5)
+# =============================================================
+
+nf_params_path: "/home/ngs/ngs-pipeline/atac-seq-pipeline/params_2026-08-kty-atac-repro.yaml"
+
+researcher: ["kty"]
+primary_researcher: "kty"
+project_name: "2026-08-kty-atac-repro"
+analysis_date: "2026-09-02"
+
+species: "human"
+
+# post_pipeline이 data/2026-08-kty-atac-repro/(analysis_ready symlink)로 전달한 입력만 참조
+count_matrix_path: "data/2026-08-kty-atac-repro/consensus/consensus_peaks.mLb.clN.featureCounts.txt"
+consensus_peaks_path: "data/2026-08-kty-atac-repro/consensus/consensus_peaks.mLb.clN.bed"
+peak_info_path: "data/2026-08-kty-atac-repro/kty_repro_peak_info.csv"
+metadata_path: "data/2026-08-kty-atac-repro/kty_repro_sample_metadata.csv"
+
+output_dir: "output/2026-08-kty-atac-repro"
+
+da_analysis:
+  method: "DESeq2"
+  design_formula: "~ condition"
+  group_variable: "condition"
+
+  pairwise_comparisons:
+    - ["Axl_ICD", "mock"]
+
+  # 연구자 요청: Exploratory DAR
+  padj_cutoff: 0.10
+  log2fc_cutoff: 0.3
+
+  min_peak_count: 10
+  min_sample_n: 2
+
+enrichment:
+  gene_lists: ["total", "up", "down"]
+  go_ontologies: ["BP", "CC", "MF"]
+  tss_distance: 10000
+  pvalue_cutoff: 0.05
+  qvalue_cutoff: 0.25
+  min_gs_size: 5
+  max_gs_size: 500
+  min_gene_count: 2
+  plot_top_n: 15
+
+motif:
+  run_motif: true
+  homer_genome: "hg38"
+  gene_lists: ["up", "down"]
+  homer_options: "-size 200 -mask"
+
+chromvar:
+  run_chromvar: true
+  jaspar_collection: "CORE"
+  top_tfs_n: 30
+  n_workers: 4
+
+qc_plots:
+  generate_global_qc: true
+  generate_pairwise_qc: true
+  sample_distance_method: "euclidean"
+  top_peaks_n: 500
+  ma_plot_ylim: [-5, 5]
+  heatmap_cluster_rows: true
+  heatmap_cluster_cols: true
+
+databases:
+  human:
+    organism_db: "org.Hs.eg.db"
+    kegg_code: "hsa"
+    txdb: "TxDb.Hsapiens.UCSC.hg38.knownGene"
+    bsgenome: "BSgenome.Hsapiens.UCSC.hg38"
+  mouse:
+    organism_db: "org.Mm.eg.db"
+    kegg_code: "mmu"
+    txdb: "TxDb.Mmusculus.UCSC.mm10.knownGene"
+    bsgenome: "BSgenome.Mmusculus.UCSC.mm10"
+
+plot_aesthetics:
+  volcano:
+    title: "Volcano Plot"
+    up_color: "#FF5733"
+    down_color: "#3375FF"
+    base_color: "grey"
+    point_size: 2.0
+    label_top_n: 0
+    base_font_size: 14
+  dotplot:
+    x_axis_variable: "GeneRatio"
+    show_n_categories: 15
+    font_size: 12
+    low_color: "#FFC300"
+    high_color: "#C70039"
+
+go_barplot:
+  top_n: 10
+  namespaces: ["BP", "CC", "MF"]
+  colors:
+    BP: "#E57373"
+    CC: "#64B5F6"
+    MF: "#81C784"
+
+export:
+  export_to_excel: true
+
+seqviewer:
+  run_export: true
+
+peak_overlap:
+  run_overlap: false
+
+timecourse:
+  run_timecourse: false
+
+bigwig:
+  collect: true
+  merged_replicate_dir: "data/2026-08-kty-atac-repro/bigwig/merged_replicate"
+  merged_library_dir:   "data/2026-08-kty-atac-repro/bigwig/merged_library"
+
+igv_bundle:
+  run_bundle: true
+
+upload:
+  run_upload: true
+  remote: "gd_pargilbong:"
+  dest_folder: "CMG_folder/02_Data/03_ATAC-SEQ"

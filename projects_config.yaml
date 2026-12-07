@@ -30,6 +30,16 @@ projects:
     enabled: true
     description: "2026-06 JJH mouse ATAC-seq analysis"
 
+  - name: "2026-08-kty-atac"
+    config_file: "config_2026-08-kty-atac.yaml"
+    enabled: true
+    description: "2026-08 KTY human ATAC-seq analysis (Axl_ICD vs mock; Axl_ICD_REP2 excluded, low depth)"
+
+  - name: "2026-08-kty-atac-repro"
+    config_file: "config_2026-08-kty-atac-repro.yaml"
+    enabled: true
+    description: "2026-08 KTY reproducibility variant (MAPQ>=30, narrowPeak, padj<0.10/lfc>0.3) vs published methods"
+
 # ============================================================
 # Execution Settings
 # ============================================================

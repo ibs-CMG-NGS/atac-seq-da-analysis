@@ -67,6 +67,11 @@ da_analysis:
   padj_cutoff: 0.05
   log2fc_cutoff: 1.0
 
+  # Omnibus test (DESeq2 LRT, docs/plan_masigpro_degpatterns_upgrade.md §3A)
+  # true면 pairwise 비교와 별개로 전체 그룹 간 차이를 한 번에 검정해
+  # omnibus_test_results.csv를 생성한다. coaccessibility_modules(§3C)의 입력.
+  run_omnibus_test: false
+
   # Peak 필터링: 최소 N개 샘플에서 min_peak_count 이상의 read가 있어야 분석 포함
   min_peak_count: 10    # 개별 샘플에서의 최소 read count
   min_sample_n: 2       # 위 기준을 만족해야 하는 최소 샘플 수
@@ -91,6 +96,65 @@ enrichment:
   max_gs_size: 500
   min_gene_count: 2   # 결과에서 Count < 이 값인 term 제외
   plot_top_n: 15
+
+  # GO Term Clustering (Jaccard 기반, up/down 세트에만 적용, total 제외)
+  # 유의 term(FDR<fdr_cutoff & FoldEnrichment>fold_enrichment_cutoff)을 term 간 유전자
+  # 중복도(Jaccard)로 클러스터링. 03_peak_annotation_go.R이 go_termcluster_*.csv/png를,
+  # 03b_generate_clustered_go_table.R이 final_go_clustered_results.xlsx를 생성.
+  term_cluster:
+    enabled: true
+    fdr_cutoff: 0.05
+    fold_enrichment_cutoff: 2.0
+    similarity_cutoff: 0.7   # null이면 n_clusters(고정 k) 모드로 대체
+    n_clusters: 5
+    hclust_method: average
+    show_top_n: 30           # treeplot PNG 표시 상한(CSV/Excel은 이 제한과 무관하게 전체 저장)
+
+  # rrvgo 의미론적(semantic) 축약 (GO DAG 거리 기반, up/down 세트에만 적용, total 제외)
+  # term_cluster와 별개의 cutoff/알고리즘 — GO ID만 사용하므로 gene overlap이 없어도 묶일 수 있음.
+  # 03_peak_annotation_go.R이 go_rrvgo_*.csv/scatter/treemap png를,
+  # 03d_generate_rrvgo_clustered_go_table.R이 final_go_rrvgo_clustered_results.xlsx를 생성.
+  rrvgo:
+    enabled: true
+    fdr_cutoff: 0.05
+    fold_enrichment_cutoff: 2.0
+    method: Rel
+    threshold: 0.7
+    score_by: fdr            # "fdr" | "count"
+
+  # Cross-Condition GO 비교 (조건/pairwise 비교가 2개 이상인 프로젝트에서만 켤 것 — 옵트인)
+  # 여러 pairwise 비교에 걸쳐 공통/방향역전/조건특이/혼재 term을 찾는다.
+  # 13_run_cross_condition_comparison.R이 cross_condition/ 아래에 CSV·시각화·
+  # final_cross_condition_go_results.xlsx를 생성.
+  cross_condition:
+    enabled: false            # 조건 2개 이상인 프로젝트에서만 true로 켤 것
+    go_ontologies: [BP, KEGG]
+    fdr_cutoff: 0.05
+    fold_enrichment_cutoff: 2.0
+    min_conditions_common: null   # null이면 round(조건 수 * 0.75)
+    sparsity_warn_threshold: 20
+    gene_overlap_jaccard_warn: 0.3
+    # groups/flips/exclusives는 프로젝트별 실험 설계에 맞춰 채울 것(예시)
+    # groups:
+    #   acute: [Acute_1D_vs_Control, Acute_3D_vs_Control]
+    #   chronic: [Chronic_24H_vs_Control, Chronic_48H_vs_Control]
+    # flips:
+    #   - [acute, chronic, UP]
+    #   - [acute, chronic, DOWN]
+    # exclusives:
+    #   - label: acute_only_up
+    #     target: [Acute_1D_vs_Control, Acute_3D_vs_Control]
+    #     absent: [Chronic_24H_vs_Control, Chronic_48H_vs_Control]
+    #     direction: UP
+    visualization:
+      enabled: true
+      dotplot_max_terms: 60
+      cluster_terms: true
+      cluster_method: average
+    semantic_filtering:
+      enabled: true
+      method: null
+      threshold: null
 
 # -------------------------
 # Motif Analysis (HOMER)
@@ -152,7 +216,7 @@ chromvar:
 # 전제 조건: merged_replicate BAM, reference genome FASTA, JASPAR motif 파일
 # -------------------------
 tobias:
-  run_tobias: false       # true로 변경 시 TOBIAS 파이프라인 실행 (conda install -c bioconda tobias)
+  run_tobias: false       # true로 변경 시 TOBIAS 파이프라인 실행 (conda install --override-channels -c conda-forge -c bioconda tobias)
 
   # merged_replicate BAM 파일이 있는 디렉토리
   # nf-core/atacseq 출력: results/bwa/mergedReplicate/
@@ -281,6 +345,28 @@ peak_overlap:
   #   - ["Treatment_A_vs_CONTROL", "Treatment_B_vs_CONTROL"]
   #   - ["Treatment_A_vs_CONTROL", "Treatment_B_vs_CONTROL", "Treatment_C_vs_CONTROL"]
 
+  # degPatterns 기반 co-accessibility module (Venn/UpSet과 병행, 선택적)
+  # docs/plan_masigpro_degpatterns_upgrade.md §3C — omnibus_test_results.csv(da_analysis.
+  # run_omnibus_test)가 먼저 있어야 한다. ATAC은 peak 수가 유전자 수보다 훨씬 많아
+  # padj_cutoff를 RNA-seq보다 훨씬 보수적으로 시작해야 함(실측: rsq/padj를 느슨하게
+  # 두면 유의 feature가 수만 개가 되어 클러스터링 단계에서 메모리를 과도하게 씀 —
+  # padj_cutoff를 단계적으로 낮추며(1.0e-6 -> 1.0e-7 -> ...) 유의 peak 수를 확인할 것).
+  # coaccessibility_modules:
+  #   enabled: false
+  #   padj_cutoff: 1.0e-6
+  #   min_peaks: 10
+  #   max_peaks: 5000          # degPatterns 클러스터링 비용 상한(초과분은 padj 최소 순 상위만 사용)
+  #   min_cluster_size: 5
+  #   include_groups: null    # null이면 전체 그룹, 특정 조건 서브셋만 묶고 싶으면 지정
+  #   # variants: 여러 서브셋 버전을 병행 실행하고 싶으면 include_groups 대신 사용
+  #   # (10c의 masigpro.variants와 동일 패턴, docs/plan_cross_dataset_atac_comparison.md §1).
+  #   # label=null이면 include_groups 없이 전체 그룹으로 coexpression_modules/ 바로 아래에 저장.
+  #   variants:
+  #     - label: null
+  #       include_groups: null
+  #     - label: "acute1d_chronic24h"
+  #       include_groups: ["Control", "Acute_1D", "Chronic_24H"]
+
 # -------------------------
 # Time-course Analysis (optional, time-series designs only)
 # -------------------------
@@ -293,10 +379,31 @@ timecourse:
   # go_ontology: "BP"
   # min_peaks_for_go: 50
 
+  # maSigPro 시계열 회귀 (기존 K-means 경로와 병행 실행 가능, 선택적)
+  # docs/plan_masigpro_degpatterns_upgrade.md §3B — 진짜 시간축이 있고(metadata에
+  # 숫자형 시간 컬럼) 시점이 3개 이상인 프로젝트에서만 의미가 있다.
+  # masigpro:
+  #   enabled: false
+  #   time_variable: "time_h"      # metadata.csv의 숫자형 시간 컬럼명
+  #   series_variable: null        # 시리즈가 여러 개면 지정, 단일 시리즈면 null
+  #   degree: "auto"                # "auto"면 min(시점수-1, 2)
+  #   q_value: 0.05
+  #   rsq_cutoff: 0.6
+  #   pattern_k: 6
+  #   max_peaks: 5000                # see.genes 클러스터링 비용 상한(초과분은 R-squared 최대 순 상위만 사용)
+  #   # variants: 시간축이 다른 여러 처치 레짐(예: Acute 1D/3D vs Chronic 24H/48H)이
+  #   # 한 프로젝트에 공존할 때, 하나의 series로 합치지 않고 공통 대조군(time=0)을 포함한
+  #   # 독립된 series로 각각 실행. 미설정이면 전체 샘플로 단일 실행(기존과 동일).
+  #   variants:
+  #     - label: "acute"
+  #       include_groups: ["Control", "Acute_1D", "Acute_3D"]
+  #     - label: "chronic"
+  #       include_groups: ["Control", "Chronic_24H", "Chronic_48H"]
+
 # -------------------------
 # Upload to Google Drive (optional, via rclone)
 # -------------------------
 upload:
   run_upload: true           # true로 설정하면 파이프라인 종료 후 output_dir 전체를 rclone으로 업로드
   remote: "gd_pargilbong:"   # rclone remote 이름 (사전에 `rclone config`로 등록 필요)
-  dest_folder: "CMG_folder/Data/03_ATAC-SEQ"  # remote 내 업로드 대상 폴더
+  dest_folder: "CMG_folder/02_Data/03_ATAC-SEQ"  # remote 내 업로드 대상 폴더
