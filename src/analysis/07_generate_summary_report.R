@@ -62,6 +62,8 @@ group_var  <- config$da_analysis$group_variable %||% "condition"
 lfc_shrink <- config$da_analysis$lfc_shrinkage  %||% "apeglm"
 tss_dist   <- config$enrichment$tss_distance    %||% 10000
 go_ontos   <- config$enrichment$go_ontologies   %||% c("BP", "CC", "MF")
+go_pcutoff <- config$enrichment$pvalue_cutoff   %||% 0.05
+go_qcutoff <- config$enrichment$qvalue_cutoff   %||% 0.25
 kegg_code  <- config$databases[[species]]$kegg_code %||% NULL
 
 cat(sprintf("Project: %s | Pairs: %d | padj < %.2f | |log2FC| > %.1f\n\n",
@@ -118,7 +120,13 @@ for (pair in PAIRS) {
   read_go <- function(geneset) {
     f <- file.path(pair_dir, paste0("go_enrichment_", geneset, "_BP.csv"))
     if (!file.exists(f)) return(data.frame())
-    tryCatch(read.csv(f, check.names = FALSE), error = function(e) data.frame())
+    df <- tryCatch(read.csv(f, check.names = FALSE), error = function(e) data.frame())
+    # 03_peak_annotation_go.R가 raw(cutoff 미적용) 전체 term을 저장하므로 여기서 보고용 cutoff 적용
+    if (all(c("p.adjust", "qvalue") %in% colnames(df))) {
+      df <- df[!is.na(df$p.adjust) & df$p.adjust <= go_pcutoff &
+                 !is.na(df$qvalue) & df$qvalue <= go_qcutoff, ]
+    }
+    df
   }
   go_up   <- read_go("up")
   go_down <- read_go("down")

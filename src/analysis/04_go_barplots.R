@@ -28,6 +28,7 @@ top_n       <- config$go_barplot$top_n        %||% 10
 ns_colors   <- config$go_barplot$colors       %||%
   list(BP = "#E57373", CC = "#64B5F6", MF = "#81C784")
 pval_cut    <- config$enrichment$pvalue_cutoff %||% 0.05
+qval_cut    <- config$enrichment$qvalue_cutoff %||% 0.25
 
 # 빈 CSV(결과 없음)를 안전하게 읽는 헬퍼
 safe_read_csv <- function(f) {
@@ -41,7 +42,7 @@ message("\n=== GO Barplots ===\n")
 
 make_barplot <- function(df, title, fill_col = "#E57373", top_n = 10) {
   df_plot <- df %>%
-    filter(p.adjust < pval_cut) %>%
+    filter(p.adjust < pval_cut, qvalue < qval_cut) %>%
     arrange(p.adjust) %>%
     slice_head(n = top_n) %>%
     mutate(Description = factor(Description,
@@ -82,7 +83,7 @@ for (gs_name in gene_lists) {
     df <- safe_read_csv(csv_file)
     if (is.null(df)) next
     df$ontology <- ont
-    combined[[ont]] <- df %>% filter(p.adjust < pval_cut) %>% arrange(p.adjust) %>% slice_head(n = 5)
+    combined[[ont]] <- df %>% filter(p.adjust < pval_cut, qvalue < qval_cut) %>% arrange(p.adjust) %>% slice_head(n = 5)
   }
 
   if (length(combined) > 0) {

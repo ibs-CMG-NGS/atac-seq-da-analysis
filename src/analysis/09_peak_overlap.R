@@ -15,6 +15,7 @@ suppressPackageStartupMessages({
   library(VennDiagram)
   library(grid)
   library(clusterProfiler)
+  library(enrichplot)
   library(org.Mm.eg.db)
 })
 
@@ -49,6 +50,153 @@ org_db_name    <- db_cfg$organism_db
 kegg_code      <- db_cfg$kegg_code
 library(org_db_name, character.only = TRUE)
 org_db         <- get(org_db_name)
+
+# GO term clustering(Jaccard)/rrvgo에서 쓰는 공용 헬퍼 + config
+# (03_peak_annotation_go.R과 동일 로직, enrichment.term_cluster/enrichment.rrvgo 설정 공유)
+parse_ratio <- function(x) {
+  parts <- as.numeric(strsplit(x, "/")[[1]])
+  parts[1] / parts[2]
+}
+compute_fold_enrichment <- function(go_df) {
+  mapply(function(gr, br) parse_ratio(gr) / parse_ratio(br), go_df$GeneRatio, go_df$BgRatio)
+}
+tc_cfg        <- config$enrichment$term_cluster
+tc_enabled    <- if (is.null(tc_cfg) || is.null(tc_cfg$enabled)) TRUE else isTRUE(tc_cfg$enabled)
+rrvgo_cfg     <- config$enrichment$rrvgo
+rrvgo_enabled <- if (is.null(rrvgo_cfg) || is.null(rrvgo_cfg$enabled)) TRUE else isTRUE(rrvgo_cfg$enabled)
+
+# GO term clustering(Jaccard)+rrvgo를 group_label(여기서는 "group_{safe_pat}") 단위로 적용.
+# 03_peak_annotation_go.R과 달리 up/down/total 구분이 없는 단일 gene set 루프라
+# (11_run_group_enrichment.R 스타일) up/down 게이트 없이 매 그룹에 적용한다.
+apply_term_cluster_rrvgo <- function(go_res, group_label, ont, out_dir, org_db_name) {
+  res_df <- as.data.frame(go_res)
+  if (nrow(res_df) == 0) return(invisible(NULL))
+
+  if (tc_enabled) {
+    fdr_cutoff        <- tc_cfg$fdr_cutoff %||% 0.05
+    fe_cutoff         <- tc_cfg$fold_enrichment_cutoff %||% 2.0
+    similarity_cutoff <- if (!is.null(tc_cfg) && "similarity_cutoff" %in% names(tc_cfg)) tc_cfg$similarity_cutoff else 0.7
+    n_clusters_tc      <- tc_cfg$n_clusters %||% 5
+    hclust_method     <- tc_cfg$hclust_method %||% "average"
+    show_top_n        <- tc_cfg$show_top_n %||% 30
+
+    go_df_tc <- res_df
+    go_df_tc$FoldEnrichment <- compute_fold_enrichment(go_df_tc)
+    sig_ids <- go_df_tc$ID[!is.na(go_df_tc$p.adjust) & go_df_tc$p.adjust < fdr_cutoff &
+                            !is.na(go_df_tc$FoldEnrichment) & go_df_tc$FoldEnrichment > fe_cutoff]
+
+    out_termcluster     <- file.path(out_dir, sprintf("go_termcluster_%s_%s.png", group_label, ont))
+    out_termcluster_csv <- file.path(out_dir, sprintf("go_termcluster_%s_%s.csv", group_label, ont))
+    min_terms_needed <- 3
+
+    if (length(sig_ids) >= min_terms_needed) {
+      go_sig <- go_res
+      go_sig@result <- go_df_tc[go_df_tc$ID %in% sig_ids, ]
+
+      clus_result <- tryCatch({
+        go_sig_termsim <- pairwise_termsim(go_sig, method = "JC", showCategory = length(sig_ids))
+        keep <- seq_len(length(sig_ids))
+        termsim2 <- go_sig_termsim@termsim[keep, keep]
+        termsim2[is.na(termsim2)] <- 0
+        termsim2 <- termsim2 + t(termsim2)
+        diag(termsim2) <- 1
+        hc_manual <- stats::hclust(stats::as.dist(1 - termsim2), method = hclust_method)
+        if (!is.null(similarity_cutoff)) {
+          clus <- stats::cutree(hc_manual, h = 1 - similarity_cutoff)
+        } else {
+          clus <- stats::cutree(hc_manual, k = min(n_clusters_tc, length(sig_ids)))
+        }
+        list(termsim = go_sig_termsim, clus = clus)
+      }, error = function(e) {
+        message("    [term_cluster] 오류: ", conditionMessage(e))
+        NULL
+      })
+
+      if (!is.null(clus_result)) {
+        clus         <- clus_result$clus
+        effective_n  <- length(unique(clus))
+        n_singletons <- sum(table(clus) == 1)
+        message(sprintf("    [term_cluster:%s] %d terms -> %d clusters, %d singletons",
+                         group_label, length(sig_ids), effective_n, n_singletons))
+
+        cluster_df <- go_df_tc[match(names(clus), go_df_tc$Description),
+                                c("ID", "Description", "GeneRatio", "BgRatio", "FoldEnrichment",
+                                  "pvalue", "p.adjust", "qvalue", "Count", "geneID")]
+        cluster_df$cluster <- clus[cluster_df$Description]
+        cluster_df <- cluster_df[order(cluster_df$cluster, cluster_df$p.adjust), ]
+        write.csv(cluster_df, out_termcluster_csv, row.names = FALSE)
+
+        show_n <- min(as.integer(show_top_n), length(sig_ids))
+        tp <- tryCatch({
+          treeplot(clus_result$termsim, showCategory = show_n,
+                   cluster.params = list(method = hclust_method, n = min(effective_n, show_n)))
+        }, error = function(e) {
+          message("    [term_cluster] treeplot 실패: ", conditionMessage(e))
+          NULL
+        })
+        if (!is.null(tp)) {
+          plot_height <- max(8, show_n * 0.22, min(effective_n, show_n) * 0.4)
+          ggsave(out_termcluster, plot = tp, width = 12, height = plot_height, bg = "white", limitsize = FALSE)
+        }
+      }
+    } else {
+      message(sprintf("    [term_cluster:%s] 유의 term %d개(FDR<%.3f & FE>%.1f, 최소 %d개 필요) — 건너뜀",
+                       group_label, length(sig_ids), fdr_cutoff, fe_cutoff, min_terms_needed))
+    }
+  }
+
+  if (rrvgo_enabled) {
+    suppressPackageStartupMessages(library(rrvgo))
+    rrvgo_fdr       <- rrvgo_cfg$fdr_cutoff %||% 0.05
+    rrvgo_fe        <- rrvgo_cfg$fold_enrichment_cutoff %||% 2.0
+    rrvgo_method    <- rrvgo_cfg$method %||% "Rel"
+    rrvgo_threshold <- rrvgo_cfg$threshold %||% 0.7
+    rrvgo_score_by  <- rrvgo_cfg$score_by %||% "fdr"
+
+    go_df_rr <- res_df
+    go_df_rr$FoldEnrichment <- compute_fold_enrichment(go_df_rr)
+    rr_sig_ids <- go_df_rr$ID[!is.na(go_df_rr$p.adjust) & go_df_rr$p.adjust < rrvgo_fdr &
+                               !is.na(go_df_rr$FoldEnrichment) & go_df_rr$FoldEnrichment > rrvgo_fe]
+
+    out_rrvgo_csv     <- file.path(out_dir, sprintf("go_rrvgo_%s_%s.csv", group_label, ont))
+    out_rrvgo_treemap <- file.path(out_dir, sprintf("go_rrvgo_treemap_%s_%s.png", group_label, ont))
+    out_rrvgo_scatter <- file.path(out_dir, sprintf("go_rrvgo_scatter_%s_%s.png", group_label, ont))
+
+    if (length(rr_sig_ids) >= 2) {
+      go_df_rr_sig <- go_df_rr[go_df_rr$ID %in% rr_sig_ids, ]
+      rr_scores <- if (rrvgo_score_by == "count") {
+        setNames(go_df_rr_sig$Count, go_df_rr_sig$ID)
+      } else {
+        setNames(-log10(go_df_rr_sig$p.adjust), go_df_rr_sig$ID)
+      }
+      rr_result <- tryCatch({
+        simMatrix    <- calculateSimMatrix(rr_sig_ids, orgdb = org_db_name, ont = ont, method = rrvgo_method)
+        reducedTerms <- reduceSimMatrix(simMatrix, scores = rr_scores, threshold = rrvgo_threshold, orgdb = org_db_name)
+        list(simMatrix = simMatrix, reducedTerms = reducedTerms)
+      }, error = function(e) {
+        message("    [rrvgo] 오류: ", conditionMessage(e))
+        NULL
+      })
+      if (!is.null(rr_result)) {
+        reducedTerms <- rr_result$reducedTerms
+        write.csv(reducedTerms, out_rrvgo_csv, row.names = FALSE)
+        message(sprintf("    [rrvgo:%s] %d terms -> %d parent groups (threshold=%.2f) 저장",
+                         group_label, length(rr_sig_ids), length(unique(reducedTerms$parent)), rrvgo_threshold))
+
+        sp <- tryCatch(scatterPlot(rr_result$simMatrix, reducedTerms), error = function(e) NULL)
+        if (!is.null(sp)) ggsave(out_rrvgo_scatter, plot = sp, width = 10, height = 8, bg = "white")
+
+        tryCatch({
+          png(out_rrvgo_treemap, width = 12, height = 8, units = "in", res = 300, bg = "white")
+          treemapPlot(reducedTerms)
+          dev.off()
+        }, error = function(e) { if (dev.cur() > 1) dev.off() })
+      }
+    } else {
+      message(sprintf("    [rrvgo:%s] 유의 term %d개(최소 2개 필요) — 건너뜀", group_label, length(rr_sig_ids)))
+    }
+  }
+}
 
 # ── Load peak_info (좌표/유전자 — membership matrix 주석 + GO 매핑용) ──
 peak_info_path <- config$peak_info_path %||% NULL
@@ -237,7 +385,7 @@ run_go_for_group <- function(peak_ids, group_label) {
     return(NULL)
   }
   message(sprintf("    [%s] → %d GO terms", group_label, nrow(as.data.frame(res))))
-  as.data.frame(res)
+  res
 }
 
 # 각 overlap 패턴별 GO
@@ -255,7 +403,10 @@ for (i in seq_len(nrow(overlap_df))) {
   if (!is.null(go_res)) {
     out_csv <- file.path(output_dir, "go_enrichment",
                          sprintf("group_%s_%s.csv", safe_pat, go_ontology))
-    write.csv(go_res, out_csv, row.names = FALSE)
+    write.csv(as.data.frame(go_res), out_csv, row.names = FALSE)
+
+    apply_term_cluster_rrvgo(go_res, sprintf("group_%s", safe_pat), go_ontology,
+                              file.path(output_dir, "go_enrichment"), org_db_name)
   }
 }
 

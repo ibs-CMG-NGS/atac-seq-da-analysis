@@ -32,6 +32,16 @@ RUN_BIGWIG     = config.get("bigwig",       {}).get("collect",        False)
 RUN_UPLOAD     = config.get("upload",       {}).get("run_upload",     False)
 RUN_IGV_BUNDLE = config.get("igv_bundle",   {}).get("run_bundle",     False)
 
+# GO term_cluster / rrvgo / cross_condition (docs/plan_go_term_clustering.md)
+TERM_CLUSTER_ENABLED    = config.get("enrichment", {}).get("term_cluster",    {}).get("enabled", True)
+RRVGO_ENABLED           = config.get("enrichment", {}).get("rrvgo",           {}).get("enabled", True)
+CROSS_CONDITION_ENABLED = config.get("enrichment", {}).get("cross_condition", {}).get("enabled", False)
+
+# Omnibus test / maSigPro / degPatterns (docs/plan_masigpro_degpatterns_upgrade.md)
+RUN_OMNIBUS_TEST       = config.get("da_analysis", {}).get("run_omnibus_test", False)
+RUN_MASIGPRO           = config.get("timecourse",   {}).get("masigpro", {}).get("enabled", False)
+RUN_COACCESSIBILITY    = config.get("peak_overlap", {}).get("coaccessibility_modules", {}).get("enabled", False)
+
 # TOBIAS footprinting
 TOBIAS_CFG        = config.get("tobias", {})
 RUN_TOBIAS        = TOBIAS_CFG.get("run_tobias",    False)
@@ -56,6 +66,9 @@ rule all:
         # Global QC
         expand("{out}/global_qc/.global_qc_done.flag", out=OUT),
         expand("{out}/global_qc/global_qc_report.html", out=OUT),
+        # Omnibus DA test (optional)
+        expand("{out}/omnibus_test_results.csv", out=OUT)
+            if RUN_OMNIBUS_TEST else [],
         # Per-comparison outputs
         expand("{out}/pairwise/{pair}/final_da_results.csv",   out=OUT, pair=PAIRS),
         expand("{out}/pairwise/{pair}/volcano_plot.png",       out=OUT, pair=PAIRS),
@@ -81,6 +94,12 @@ rule all:
         # Time-course (optional)
         expand("{out}/timecourse/.timecourse_done.flag", out=OUT)
             if RUN_TIMECOURSE else [],
+        # maSigPro time-series (optional)
+        expand("{out}/time_series/.masigpro_done.flag", out=OUT)
+            if RUN_MASIGPRO else [],
+        # degPatterns co-accessibility modules (optional)
+        expand("{out}/coexpression_modules/coaccessibility_module_assignments.csv", out=OUT)
+            if RUN_COACCESSIBILITY else [],
         # SeqViewer export (optional)
         expand("{out}/pairwise/{pair}/.seqviewer_export_done.flag", out=OUT, pair=PAIRS)
             if RUN_SEQVIEWER else [],
@@ -95,6 +114,23 @@ rule all:
             if RUN_IGV_BUNDLE else [],
         expand("{out}/igv_bundle/.igv_bundle_done.flag", out=OUT)
             if RUN_IGV_BUNDLE else [],
+        # GO term_cluster / rrvgo clustered tables — per pair (optional, default on)
+        expand("{out}/pairwise/{pair}/final_go_clustered_results.xlsx", out=OUT, pair=PAIRS)
+            if TERM_CLUSTER_ENABLED else [],
+        expand("{out}/pairwise/{pair}/final_go_rrvgo_clustered_results.xlsx", out=OUT, pair=PAIRS)
+            if RRVGO_ENABLED else [],
+        # Cross-Condition GO comparison (optional, opt-in — 조건 2개 이상인 프로젝트만)
+        expand("{out}/cross_condition/condition_count_log.txt", out=OUT)
+            if CROSS_CONDITION_ENABLED else [],
+        # term_cluster/rrvgo for timecourse clusters / overlap groups (해당 분석이 켜진 경우만)
+        expand("{out}/timecourse/final_go_clustered_results.xlsx", out=OUT)
+            if (RUN_TIMECOURSE and TERM_CLUSTER_ENABLED) else [],
+        expand("{out}/timecourse/final_go_rrvgo_clustered_results.xlsx", out=OUT)
+            if (RUN_TIMECOURSE and RRVGO_ENABLED) else [],
+        expand("{out}/multi_comparison/final_go_clustered_results.xlsx", out=OUT)
+            if (RUN_OVERLAP and TERM_CLUSTER_ENABLED) else [],
+        expand("{out}/multi_comparison/final_go_rrvgo_clustered_results.xlsx", out=OUT)
+            if (RUN_OVERLAP and RRVGO_ENABLED) else [],
         # Methods section
         expand("{out}/methods_section.md", out=OUT),
         # Summary report
@@ -144,6 +180,24 @@ rule run_pairwise_da:
         "Rscript src/analysis/01_run_pairwise_da.R "
         "{params.config} {params.compare} {params.base} {params.out_dir} "
         "> {log} 2>&1"
+
+
+# ──────────────────────────────────────────────
+# Rule: Omnibus DA test (optional — da_analysis.run_omnibus_test)
+# ──────────────────────────────────────────────
+rule run_omnibus_da_test:
+    input:
+        counts   = config["count_matrix_path"],
+        metadata = config["metadata_path"],
+    output:
+        csv = "{out}/omnibus_test_results.csv",
+    params:
+        config = lambda wildcards: workflow.configfiles[0],
+    log:
+        "{out}/logs/omnibus_da_test.log"
+    shell:
+        "Rscript src/analysis/01a_run_omnibus_da_test.R "
+        "{params.config} {output.csv} > {log} 2>&1"
 
 
 # ──────────────────────────────────────────────
@@ -393,6 +447,60 @@ rule multi_comparison_overlap:
 
 
 # ──────────────────────────────────────────────
+# Rule: term_cluster/rrvgo clustered GO Excel for overlap groups (optional)
+# ──────────────────────────────────────────────
+rule generate_clustered_go_table_overlap:
+    input:
+        overlap_flag = "{out}/multi_comparison/.overlap_done.flag",
+    output:
+        excel = "{out}/multi_comparison/final_go_clustered_results.xlsx",
+    params:
+        out_dir = "{out}/multi_comparison",
+        config  = lambda wildcards: workflow.configfiles[0],
+    log:
+        "{out}/logs/overlap_clustered_go_table.log"
+    shell:
+        "Rscript src/analysis/09b_generate_clustered_go_table.R "
+        "{params.config} {params.out_dir} > {log} 2>&1"
+
+
+rule generate_rrvgo_clustered_go_table_overlap:
+    input:
+        overlap_flag = "{out}/multi_comparison/.overlap_done.flag",
+    output:
+        excel = "{out}/multi_comparison/final_go_rrvgo_clustered_results.xlsx",
+    params:
+        out_dir = "{out}/multi_comparison",
+        config  = lambda wildcards: workflow.configfiles[0],
+    log:
+        "{out}/logs/overlap_rrvgo_clustered_go_table.log"
+    shell:
+        "Rscript src/analysis/09d_generate_rrvgo_clustered_go_table.R "
+        "{params.config} {params.out_dir} > {log} 2>&1"
+
+
+# ──────────────────────────────────────────────
+# Rule: degPatterns co-accessibility modules (optional —
+# peak_overlap.coaccessibility_modules.enabled)
+# ──────────────────────────────────────────────
+rule run_coaccessibility_modules:
+    input:
+        omnibus_csv = "{out}/omnibus_test_results.csv",
+    output:
+        csv = "{out}/coexpression_modules/coaccessibility_module_assignments.csv",
+    params:
+        out_dir = "{out}/coexpression_modules",
+        config  = lambda wildcards: workflow.configfiles[0],
+    log:
+        "{out}/logs/coaccessibility_modules.log"
+    shell:
+        # degPatterns의 깊은 재귀로 인한 스택 크래시 방지(§0-(3), maSigPro와 동일 리스크)
+        "ulimit -s unlimited; "
+        "Rscript src/analysis/09c_run_coaccessibility_modules.R "
+        "{params.config} {input.omnibus_csv} {params.out_dir} > {log} 2>&1"
+
+
+# ──────────────────────────────────────────────
 # Rule 14: Time-course temporal analysis (optional)
 # ──────────────────────────────────────────────
 rule timecourse_analysis:
@@ -413,6 +521,82 @@ rule timecourse_analysis:
 
 
 # ──────────────────────────────────────────────
+# Rule: term_cluster/rrvgo clustered GO Excel for timecourse clusters (optional)
+# ──────────────────────────────────────────────
+rule generate_clustered_go_table_timecourse:
+    input:
+        timecourse_flag = "{out}/timecourse/.timecourse_done.flag",
+    output:
+        excel = "{out}/timecourse/final_go_clustered_results.xlsx",
+    params:
+        out_dir = "{out}/timecourse",
+        config  = lambda wildcards: workflow.configfiles[0],
+    log:
+        "{out}/logs/timecourse_clustered_go_table.log"
+    shell:
+        "Rscript src/analysis/10b_generate_clustered_go_table.R "
+        "{params.config} {params.out_dir} > {log} 2>&1"
+
+
+rule generate_rrvgo_clustered_go_table_timecourse:
+    input:
+        timecourse_flag = "{out}/timecourse/.timecourse_done.flag",
+    output:
+        excel = "{out}/timecourse/final_go_rrvgo_clustered_results.xlsx",
+    params:
+        out_dir = "{out}/timecourse",
+        config  = lambda wildcards: workflow.configfiles[0],
+    log:
+        "{out}/logs/timecourse_rrvgo_clustered_go_table.log"
+    shell:
+        "Rscript src/analysis/10d_generate_rrvgo_clustered_go_table.R "
+        "{params.config} {params.out_dir} > {log} 2>&1"
+
+
+# ──────────────────────────────────────────────
+# Rule: Cross-Condition GO comparison (optional, opt-in — 조건 2개 이상 프로젝트만)
+# ──────────────────────────────────────────────
+rule run_cross_condition_comparison:
+    input:
+        # 프로젝트의 모든 pairwise 비교가 끝난 뒤 딱 한 번 실행(pair 단위 wildcard 아님)
+        enrichment_flags = expand("{{out}}/pairwise/{pair}/.enrichment_done.flag", pair=PAIRS),
+    output:
+        log_summary = "{out}/cross_condition/condition_count_log.txt",
+    params:
+        out_dir = "{out}/cross_condition",
+        config  = lambda wildcards: workflow.configfiles[0],
+    log:
+        "{out}/logs/cross_condition_comparison.log"
+    shell:
+        "Rscript src/analysis/13_run_cross_condition_comparison.R "
+        "{params.config} {params.out_dir} > {log} 2>&1"
+
+
+# ──────────────────────────────────────────────
+# Rule: maSigPro time-series DA (optional — timecourse.masigpro.enabled)
+# ──────────────────────────────────────────────
+rule run_masigpro_timeseries_atac:
+    input:
+        da_results  = expand("{{out}}/pairwise/{pair}/final_da_results.csv", pair=PAIRS),
+    output:
+        # timecourse.masigpro.variants가 설정되면 variant별 하위 디렉토리
+        # ({out}/time_series/{label}/...)로 나뉘어 고정 파일 경로 하나로 표현할 수
+        # 없으므로(§3B variants 확장) flag로 완료를 추적한다.
+        flag = touch("{out}/time_series/.masigpro_done.flag"),
+    params:
+        out_dir = "{out}/time_series",
+        config  = lambda wildcards: workflow.configfiles[0],
+    log:
+        "{out}/logs/masigpro_timeseries.log"
+    shell:
+        # see.genes()의 깊은 재귀로 인한 "C stack usage ... too close to the limit"
+        # 크래시 방지(RNA-seq 파이프라인에서 실제 발생 전례, §0-(3) 참고)
+        "ulimit -s unlimited; "
+        "Rscript src/analysis/10c_run_masigpro_timeseries.R "
+        "{params.config} {params.out_dir} > {log} 2>&1"
+
+
+# ──────────────────────────────────────────────
 # Rule 6: Summary Excel table
 # ──────────────────────────────────────────────
 rule generate_da_summary_table:
@@ -430,6 +614,48 @@ rule generate_da_summary_table:
     shell:
         "Rscript src/analysis/06_generate_da_table.R "
         "{params.config} {params.out_dir} > {log} 2>&1"
+
+
+# ──────────────────────────────────────────────
+# Rule: GO term clustering (Jaccard) — clustered GO Excel (optional, per pair)
+# ──────────────────────────────────────────────
+rule generate_clustered_go_table:
+    input:
+        enrichment_flag = "{out}/pairwise/{pair}/.enrichment_done.flag",
+    output:
+        excel = "{out}/pairwise/{pair}/final_go_clustered_results.xlsx",
+    params:
+        compare = lambda wc: wc.pair.split("_vs_")[0],
+        base    = lambda wc: wc.pair.split("_vs_")[1],
+        out_dir = "{out}/pairwise/{pair}",
+        config  = lambda wildcards: workflow.configfiles[0],
+    log:
+        "{out}/logs/{pair}_clustered_go_table.log"
+    shell:
+        "Rscript src/analysis/03b_generate_clustered_go_table.R "
+        "{params.config} {params.compare} {params.base} {params.out_dir} "
+        "> {log} 2>&1"
+
+
+# ──────────────────────────────────────────────
+# Rule: rrvgo semantic reduction — clustered GO Excel (optional, per pair)
+# ──────────────────────────────────────────────
+rule generate_rrvgo_clustered_go_table:
+    input:
+        enrichment_flag = "{out}/pairwise/{pair}/.enrichment_done.flag",
+    output:
+        excel = "{out}/pairwise/{pair}/final_go_rrvgo_clustered_results.xlsx",
+    params:
+        compare = lambda wc: wc.pair.split("_vs_")[0],
+        base    = lambda wc: wc.pair.split("_vs_")[1],
+        out_dir = "{out}/pairwise/{pair}",
+        config  = lambda wildcards: workflow.configfiles[0],
+    log:
+        "{out}/logs/{pair}_rrvgo_clustered_go_table.log"
+    shell:
+        "Rscript src/analysis/03d_generate_rrvgo_clustered_go_table.R "
+        "{params.config} {params.compare} {params.base} {params.out_dir} "
+        "> {log} 2>&1"
 
 
 # ──────────────────────────────────────────────
@@ -653,6 +879,26 @@ if RUN_UPLOAD:
                 if RUN_IGV_BUNDLE else [],
             igv_bundle = "{out}/igv_bundle/.igv_bundle_done.flag"
                 if RUN_IGV_BUNDLE else [],
+            clustered_go = expand("{{out}}/pairwise/{pair}/final_go_clustered_results.xlsx", pair=PAIRS)
+                if TERM_CLUSTER_ENABLED else [],
+            rrvgo_go   = expand("{{out}}/pairwise/{pair}/final_go_rrvgo_clustered_results.xlsx", pair=PAIRS)
+                if RRVGO_ENABLED else [],
+            cross_condition = "{out}/cross_condition/condition_count_log.txt"
+                if CROSS_CONDITION_ENABLED else [],
+            timecourse_clustered = "{out}/timecourse/final_go_clustered_results.xlsx"
+                if (RUN_TIMECOURSE and TERM_CLUSTER_ENABLED) else [],
+            timecourse_rrvgo     = "{out}/timecourse/final_go_rrvgo_clustered_results.xlsx"
+                if (RUN_TIMECOURSE and RRVGO_ENABLED) else [],
+            overlap_clustered    = "{out}/multi_comparison/final_go_clustered_results.xlsx"
+                if (RUN_OVERLAP and TERM_CLUSTER_ENABLED) else [],
+            overlap_rrvgo        = "{out}/multi_comparison/final_go_rrvgo_clustered_results.xlsx"
+                if (RUN_OVERLAP and RRVGO_ENABLED) else [],
+            omnibus_test = "{out}/omnibus_test_results.csv"
+                if RUN_OMNIBUS_TEST else [],
+            masigpro     = "{out}/time_series/.masigpro_done.flag"
+                if RUN_MASIGPRO else [],
+            coaccessibility = "{out}/coexpression_modules/coaccessibility_module_assignments.csv"
+                if RUN_COACCESSIBILITY else [],
         output:
             flag = touch("{out}/.gdrive_upload_done.flag"),
         params:
@@ -662,7 +908,7 @@ if RUN_UPLOAD:
         log:
             "{out}/logs/upload_to_gdrive.log"
         shell:
-            "RCLONE_BIN=$(command -v rclone || echo /home/ngs/program/anaconda3/envs/atac-seq-da-analysis/bin/rclone); "
+            "RCLONE_BIN=$(command -v rclone || echo \"$CONDA_PREFIX/bin/rclone\"); "
             "\"$RCLONE_BIN\" copy {wildcards.out} {params.remote}{params.dest_folder}/{params.basename} "
             "--exclude 'logs/upload_to_gdrive.log' "
             "--log-level INFO > {log} 2>&1"

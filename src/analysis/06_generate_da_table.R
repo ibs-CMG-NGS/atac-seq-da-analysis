@@ -226,6 +226,11 @@ for (gs_name in gs_order) {
     csv_file <- file.path(output_dir, sprintf("go_enrichment_%s_%s.csv", gs_name, ont))
     df <- safe_read_csv(csv_file)
     if (is.null(df)) next
+    # 03_peak_annotation_go.R가 raw(cutoff 미적용) 전체 term을 저장하므로 여기서 보고용 cutoff 적용
+    if (all(c("p.adjust", "qvalue") %in% colnames(df))) {
+      df <- df %>% filter(p.adjust <= go_pcutoff, qvalue <= go_qcutoff)
+    }
+    if (nrow(df) == 0) next
 
     sheet_name <- sprintf("%s_%s", gs_labels[gs_name], ont)
     write_sheet(wb_go, sheet_name, df, table_style = go_table_style[gs_name])
@@ -248,6 +253,10 @@ for (gs_name in gs_order) {
   csv_file <- file.path(output_dir, sprintf("kegg_enrichment_%s.csv", gs_name))
   df <- safe_read_csv(csv_file)
   if (is.null(df)) next
+  if (all(c("p.adjust", "qvalue") %in% colnames(df))) {
+    df <- df %>% filter(p.adjust <= go_pcutoff, qvalue <= go_qcutoff)
+  }
+  if (nrow(df) == 0) next
 
   sheet_name <- sprintf("KEGG_%s", gs_labels[gs_name])
   write_sheet(wb_go, sheet_name, df, table_style = kegg_table_style[gs_name])
