@@ -7,8 +7,8 @@
 #   Rscript 06_export_seqviewer.R <config_path> <compare_group> <base_group> <pair_output_dir>
 #
 # Output (per pair):
-#   {output_dir}/seqviewer/datasets/{pair}_da.parquet
-#   {output_dir}/seqviewer/datasets/{pair}_go_kegg.parquet   (if enrichment exists)
+#   {output_dir}/seqviewer/datasets/{project_id}_{pair}_DA.parquet
+#   {output_dir}/seqviewer/datasets/{project_id}_{pair}_GO_KEGG.parquet   (if enrichment exists)
 #   {output_dir}/seqviewer/staging/{pair}_entries.json
 
 suppressPackageStartupMessages({
@@ -40,6 +40,9 @@ config <- yaml.load_file(config_path)
 
 pair_label    <- paste0(compare_group, "_vs_", base_group)
 output_dir    <- config$output_dir
+# 프로젝트 ID = 카탈로그 ID = SeqViewer project_name. parquet 파일명 접두사로 쓴다: 다른 프로젝트와
+# 파일명이 겹치지 않게 (cmg-data-catalog bootstrap.project_id_for, RNA sv_project_name과 같은 규칙)
+project_id    <- config$collection$project_id %||% config$project_name %||% basename(sub("/+$", "", output_dir))
 seqviewer_dir <- file.path(output_dir, "seqviewer")
 datasets_dir  <- file.path(seqviewer_dir, "datasets")
 staging_dir   <- file.path(seqviewer_dir, "staging")
@@ -52,7 +55,7 @@ cat(sprintf("\n=== SeqViewer Export: %s ===\n", pair_label))
 # ─────────────────────────────────────────────────────────────
 # 헬퍼 함수 (RNA-seq 06_export_seqviewer.R 동일)
 # ─────────────────────────────────────────────────────────────
-make_alias_slug <- function(alias, max_len = 40) {
+make_alias_slug <- function(alias, max_len = 80) {
   slug <- gsub("[^\\w\uac00-\ud7a3]+", "_", alias, perl = TRUE)
   slug <- gsub("^_|_$", "", slug)
   substr(slug, 1, max_len)
@@ -73,10 +76,12 @@ new_uuid <- function() {
 write_parquet_dataset <- function(df, alias, datasets_dir) {
   uid      <- new_uuid()
   slug     <- make_alias_slug(alias)
-  filename <- paste0(slug, ".parquet")
-  # 재실행 시 중복 제거
-  old_files <- list.files(datasets_dir, pattern = paste0("^", slug, "\\.parquet$"), full.names = TRUE)
-  if (length(old_files) > 0) file.remove(old_files)
+  filename <- paste0(project_id, "_", slug, ".parquet")
+  # 재실행 시 중복 제거. 예전 이름(접두사 없는 <slug>.parquet, 40자로 자른 slug)도 지운다.
+  old_files <- file.path(datasets_dir, unique(c(filename, paste0(slug, ".parquet"),
+                                                paste0(substr(slug, 1, 40), ".parquet"))))
+  old_files <- old_files[file.exists(old_files)]
+  if (length(old_files) > 0) invisible(file.remove(old_files))
   write_parquet(df, file.path(datasets_dir, filename))
   list(uid = uid, filename = filename)
 }
