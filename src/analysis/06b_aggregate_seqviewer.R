@@ -147,6 +147,13 @@ if (length(chromvar_entries) > 0) {
 }
 
 # ─────────────────────────────────────────────────────────────
+# 납품 전 점검: 앱의 기준 점검 스크립트(cmg-seqviewer scripts/check_manifest.py, 카탈로그에 사본)로
+# 확인한다. RNA-Seq_DE_GO_analysis의 06c와 같은 점검. 통과하지 못하면 ZIP을 만들지 않는다.
+# ─────────────────────────────────────────────────────────────
+check_status <- system2("python", c(file.path(catalog_repo, "bin", "catalog"), "check", seqviewer_dir))
+if (check_status != 0) stop("SeqViewer manifest check failed (위 오류 확인, 기준: cmg-seqviewer check_manifest.py)")
+
+# ─────────────────────────────────────────────────────────────
 # ZIP 패키지 생성 (manifest + 모든 parquet + tf_variability.csv)
 # ─────────────────────────────────────────────────────────────
 parquet_files <- list.files(datasets_dir, pattern = "\\.parquet$", full.names = TRUE)
