@@ -34,7 +34,7 @@ if (length(args) != 4) {
 config_path     <- args[1]
 compare_group   <- args[2]
 base_group      <- args[3]
-pair_output_dir <- args[4]   # e.g. output/2026-pym-mouse-atac/pairwise/GABA_vs_Veh
+pair_output_dir <- args[4]   # e.g. output/2026-04-pym-mouse-atac/pairwise/GABA_vs_Veh
 
 config <- yaml.load_file(config_path)
 
@@ -236,8 +236,10 @@ go_entries <- list()
 go_xlsx <- file.path(pair_output_dir, "final_go_result.xlsx")
 if (file.exists(go_xlsx)) {
   sheets <- tryCatch(getSheetNames(go_xlsx), error = function(e) character(0))
-  # No_Results 시트(DA peak 없는 경우 placeholder) 제외
-  data_sheets <- sheets[sheets != "No_Results"]
+  # 결과 시트만 읽는다: GO "{UP|DOWN|TOTAL}_{BP|CC|MF}", KEGG "KEGG_{UP|DOWN|TOTAL}".
+  # No_Results(유의 term 없음 placeholder)와 Analysis_Info(분석 설정 요약표)는 결과가 아니다.
+  # 예전에는 Analysis_Info가 GO 표에 섞여 들어가, term이 0개인 비교도 17행짜리 GO 데이터셋이 됐다.
+  data_sheets <- sheets[grepl("^(UP|DOWN|TOTAL)_(BP|CC|MF)$|^KEGG_(UP|DOWN|TOTAL)$", sheets)]
 
   all_go <- lapply(data_sheets, function(sh) {
     df <- tryCatch(
@@ -308,6 +310,8 @@ if (file.exists(go_xlsx)) {
     )
     cat(sprintf("GO+KEGG parquet saved: %s (%d terms)\n",
                 go_info$filename, nrow(go_combined)))
+  } else {
+    cat("No significant GO/KEGG terms: GO+KEGG dataset not exported.\n")
   }
 }
 
