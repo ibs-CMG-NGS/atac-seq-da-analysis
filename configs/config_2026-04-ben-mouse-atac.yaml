@@ -1,6 +1,6 @@
 # =============================================================
 # ATAC-Seq Differential Accessibility (DA) Analysis - Config
-# Project : 2026-ben-mouse-atac
+# Project : 2026-04-ben-mouse-atac
 # Species : mouse (mm10)
 # Conditions: CONTROL, 3H, 6H, 1D, 2D, 3D (n=3 replicates each)
 # =============================================================
@@ -22,18 +22,18 @@ species: "mouse"
 # -------------------------
 # File Paths
 # -------------------------
-# post_pipeline이 data/2026-ben-mouse-atac/(analysis_ready symlink)로 전달한 입력만 참조
+# post_pipeline이 data/2026-04-ben-mouse-atac/(analysis_ready symlink)로 전달한 입력만 참조
 # nf-core/atacseq merged_library 수준 (생물학적 replicate per sample)
-count_matrix_path: "data/2026-ben-mouse-atac/consensus/consensus_peaks.mLb.clN.featureCounts.txt"
-peak_info_path: "data/2026-ben-mouse-atac/ben_peak_info.csv"
+count_matrix_path: "data/2026-04-ben-mouse-atac/consensus/consensus_peaks.mLb.clN.featureCounts.txt"
+peak_info_path: "data/2026-04-ben-mouse-atac/ben_peak_info.csv"
 
 # consensus peaks BED (HOMER/motif 분석 입력)
-consensus_peaks_path: "data/2026-ben-mouse-atac/consensus/consensus_peaks.mLb.clN.bed"
+consensus_peaks_path: "data/2026-04-ben-mouse-atac/consensus/consensus_peaks.mLb.clN.bed"
 
 # 샘플 메타데이터 (sample_id 열이 featureCounts 컬럼명과 일치해야 함)
-metadata_path: "data/2026-ben-mouse-atac/ben_sample_metadata.csv"
+metadata_path: "data/2026-04-ben-mouse-atac/ben_sample_metadata.csv"
 
-output_dir: "output/2026-ben-mouse-atac"
+output_dir: "output/2026-04-ben-mouse-atac"
 
 # -------------------------
 # DA Analysis Parameters
@@ -246,8 +246,8 @@ timecourse:
 # ── BigWig collection ─────────────────────────────────────────────
 bigwig:
   collect:              true
-  merged_replicate_dir: "data/2026-ben-mouse-atac/bigwig/merged_replicate"
-  merged_library_dir:   "data/2026-ben-mouse-atac/bigwig/merged_library"
+  merged_replicate_dir: "data/2026-04-ben-mouse-atac/bigwig/merged_replicate"
+  merged_library_dir:   "data/2026-04-ben-mouse-atac/bigwig/merged_library"
 
 # -------------------------
 # IGV Bundle (optional)

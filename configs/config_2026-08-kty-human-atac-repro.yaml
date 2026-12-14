@@ -1,34 +1,34 @@
 # =============================================================
 # ATAC-Seq Differential Accessibility (DA) Analysis - Config
-# Project : 2026-08-kty-atac-repro (reproducibility variant)
+# Project : 2026-08-kty-human-atac-repro (reproducibility variant)
 # Species : human (GRCh38 / hg38)
 # Conditions: mock (n=3), Axl_ICD (n=2 usable; REP2 excluded, low depth QC FAIL)
 #
-# Differences vs config_2026-08-kty-atac.yaml (original run), to match the
+# Differences vs config_2026-08-kty-human-atac.yaml (original run), to match the
 # published methods text:
 #   - 2nd-stage pipeline used MAPQ>=30 filter (was MAPQ>=1) and narrowPeak
-#     (was broadPeak) -- see params_2026-08-kty-atac-repro.yaml +
+#     (was broadPeak) -- see params_2026-08-kty-human-atac-repro.yaml +
 #     conf_kty_repro_mapq30.config in atac-seq-pipeline repo.
 #   - DAR thresholds per researcher request: padj<0.10, |log2FC|>0.3
 #     (was padj<0.05, |log2FC|>0.5)
 # =============================================================
 
-nf_params_path: "/home/ngs/ngs-pipeline/atac-seq-pipeline/params_2026-08-kty-atac-repro.yaml"
+nf_params_path: "/home/ngs/ngs-pipeline/atac-seq-pipeline/params_2026-08-kty-human-atac-repro.yaml"
 
 researcher: ["kty"]
 primary_researcher: "kty"
-project_name: "2026-08-kty-atac-repro"
+project_name: "2026-08-kty-human-atac-repro"
 analysis_date: "2026-09-02"
 
 species: "human"
 
-# post_pipeline이 data/2026-08-kty-atac-repro/(analysis_ready symlink)로 전달한 입력만 참조
-count_matrix_path: "data/2026-08-kty-atac-repro/consensus/consensus_peaks.mLb.clN.featureCounts.txt"
-consensus_peaks_path: "data/2026-08-kty-atac-repro/consensus/consensus_peaks.mLb.clN.bed"
-peak_info_path: "data/2026-08-kty-atac-repro/kty_repro_peak_info.csv"
-metadata_path: "data/2026-08-kty-atac-repro/kty_repro_sample_metadata.csv"
+# post_pipeline이 data/2026-08-kty-human-atac-repro/(analysis_ready symlink)로 전달한 입력만 참조
+count_matrix_path: "data/2026-08-kty-human-atac-repro/consensus/consensus_peaks.mLb.clN.featureCounts.txt"
+consensus_peaks_path: "data/2026-08-kty-human-atac-repro/consensus/consensus_peaks.mLb.clN.bed"
+peak_info_path: "data/2026-08-kty-human-atac-repro/kty_repro_peak_info.csv"
+metadata_path: "data/2026-08-kty-human-atac-repro/kty_repro_sample_metadata.csv"
 
-output_dir: "output/2026-08-kty-atac-repro"
+output_dir: "output/2026-08-kty-human-atac-repro"
 
 da_analysis:
   method: "DESeq2"
@@ -127,8 +127,8 @@ timecourse:
 
 bigwig:
   collect: true
-  merged_replicate_dir: "data/2026-08-kty-atac-repro/bigwig/merged_replicate"
-  merged_library_dir:   "data/2026-08-kty-atac-repro/bigwig/merged_library"
+  merged_replicate_dir: "data/2026-08-kty-human-atac-repro/bigwig/merged_replicate"
+  merged_library_dir:   "data/2026-08-kty-human-atac-repro/bigwig/merged_library"
 
 igv_bundle:
   run_bundle: true

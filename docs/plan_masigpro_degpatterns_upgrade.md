@@ -7,7 +7,7 @@
 > - RNA-Seq_DE_GO_analysis의 참고 스크립트 4개(`01a_run_omnibus_test.R`(118줄),
 >   `01c_run_masigpro_timeseries.R`(367줄), `10_run_coexpression_modules.R`(322줄),
 >   `09_export_multi_group.R`(256줄)) 모두 실재.
-> - §2 표의 메타데이터 실측 확인: `2026-ben-mouse-atac`는 `sample_metadata.csv`에
+> - §2 표의 메타데이터 실측 확인: `2026-04-ben-mouse-atac`는 `sample_metadata.csv`에
 >   `time_h` 컬럼 실재, `2026-06-jjh-mouse-atac`는 `jjh_sample_metadata.csv`에
 >   `time_min` 컬럼 실재(4 시점 × 4 반복, 문서 표와 일치).
 > - ATAC config에 `da_analysis.design_formula`("~ condition")와
@@ -17,7 +17,7 @@
 > 1. **count 데이터 로딩 방식 불일치**: §3A는 RNA-seq의
 >    `read.csv(here(config$count_data_path), row.names=1)` 패턴을 그대로 가정하지만,
 >    ATAC 쪽 config 키는 `count_data_path`가 아니라 **`count_matrix_path`**이고
->    (실측: `configs/config_2026-ben-mouse.yaml`), 그 파일도 정제된 gene×sample
+>    (실측: `configs/config_2026-04-ben-mouse-atac.yaml`), 그 파일도 정제된 gene×sample
 >    행렬이 아니라 **raw featureCounts.txt**(Chr/Start/End/Strand/Length 등 부가
 >    컬럼 포함)다. ATAC은 이미 이를 파싱하는 `load_featurecounts()`/`load_metadata()`
 >    유틸(`src/utils/load_data.R`, `10_timecourse_analysis.R`이 실제로 사용 중)이
@@ -162,10 +162,10 @@ ATAC-DA에 이식하여, 적용 가능한 프로젝트에서 더 통계적으로
 |---|---|---|---|---|---|
 | `2026-ben-mouse` | 진짜 시계열(`time_h` 컬럼 존재: 0/3/6/24/48/72h) | 6 시점 | 3 | **가능** (시점≥3, degree=auto로 2차까지) | 가능 |
 | `2026-06-jjh-mouse-atac` | 진짜 시계열(`time_min`: 0/10/60/240min) | 4 시점 | 4 | **가능** | 가능 |
-| `2025-ljh-hiy-mouse-atac` | 다중조건(Acute 1D/3D vs Chronic 24H/48H — 서로 다른 처치 레짐, 단일 시간축 아님) | 4 조건 | 3 | **가능(수정, 2026-08-27)** — Acute/Chronic을 하나의 series로 합치지 않고, 공통 대조군 Control(time_h=0)을 포함한 독립된 3시점 series 2개로 나눠서(`variants`) 각각 실행하면 됨. 아래 §3B 참고 | 가능 |
-| `2026-ljh-hiy-human-atac` | 상동 | 4 조건 | 3 | **가능(수정, 2026-08-27)** — 상동 | 가능 |
+| `2025-12-hiy-mouse-atac` | 다중조건(Acute 1D/3D vs Chronic 24H/48H — 서로 다른 처치 레짐, 단일 시간축 아님) | 4 조건 | 3 | **가능(수정, 2026-08-27)** — Acute/Chronic을 하나의 series로 합치지 않고, 공통 대조군 Control(time_h=0)을 포함한 독립된 3시점 series 2개로 나눠서(`variants`) 각각 실행하면 됨. 아래 §3B 참고 | 가능 |
+| `2025-09-hiy-human-atac` | 상동 | 4 조건 | 3 | **가능(수정, 2026-08-27)** — 상동 | 가능 |
 | `2026-pym-mouse` | 다중조건(GABA/H2O2_1uM/H2O2_10uM vs Veh — 용량/약물 종류 차이, 시간축 아님) | 3 처치 + 대조 | 3 | 불가 | 가능 |
-| `2026-08-kty-atac` | 단일 비교(Axl_ICD vs mock) | 2 조건 | ? | 불가 | 불가(다중조건 아님) |
+| `2026-08-kty-human-atac` | 단일 비교(Axl_ICD vs mock) | 2 조건 | ? | 불가 | 불가(다중조건 아님) |
 
 **핵심 시사점 (2026-08-27 수정)**: 초안은 maSigPro가 `ben-mouse`/`jjh-mouse-atac`
 두 프로젝트에만 의미가 있다고 결론지었으나, 이는 "Acute/Chronic을 억지로 하나의
@@ -230,7 +230,7 @@ RNA-seq `01c_run_masigpro_timeseries.R`을 피크 count 행렬 기준으로 이�
 - `time_variable`은 기존 config의 `timecourse.time_hours`를 그대로 활용하되,
   maSigPro가 요구하는 **메타데이터 컬럼 형태**(숫자형 `time` 컬럼)로 변환하는
   작은 매핑 단계 필요 — 현재 `time_order`/`time_hours`는 스크립트 내부 리스트로만
-  존재하고 metadata.csv에는 시간 컬럼이 없는 프로젝트도 있음(`2025-ljh-hiy-mouse-atac`는
+  존재하고 metadata.csv에는 시간 컬럼이 없는 프로젝트도 있음(`2025-12-hiy-mouse-atac`는
   애초에 시계열이 아니므로 해당 없음; `ben-mouse`는 이미 `time_h` 컬럼 존재,
   `jjh-mouse-atac`는 `time_min` 존재 — 두 프로젝트 모두 메타데이터에 시간 컬럼이
   이미 있어 이식이 수월함).
@@ -450,7 +450,7 @@ rule run_coaccessibility_modules:
   `intersect()`로 공통 샘플만 남기지만 컬럼 순서를 metadata와 맞춰주지 않아
   `DESeqDataSetFromMatrix`가 순서 불일치 오류를 냄 — `01_run_pairwise_da.R`이 이미
   쓰는 것과 같은 기법(`count_matrix[, rownames(metadata)]`로 명시적 재정렬)으로 수정.
-  `2026-ben-mouse-atac`(6그룹×3반복, 130,715 peak) 실행 검증: 95,324개 유의(padj<0.05),
+  `2026-04-ben-mouse-atac`(6그룹×3반복, 130,715 peak) 실행 검증: 95,324개 유의(padj<0.05),
   §6-1 검증대로 pairwise union(padj<0.05 & |LFC|≥1, 36,335개)과 대조 시 omnibus만
   잡아낸 peak 59,097개(이중 유의성 희석 회피 사례) vs pairwise만 잡은 peak 108개 —
   이론적으로 예상된 패턴과 일치.
@@ -466,7 +466,7 @@ rule run_coaccessibility_modules:
   후 kill). `rsq_cutoff=0.8`로 올려 27,838개로 재시도해 안전하게 완료(6개 클러스터).
   이 경험을 바탕으로 **`09c`의 `max_peaks`(기본 5000)와 동일한 안전장치를 `10c`에도
   추가**(R-squared가 가장 높은 상위 `max_peaks`개만 클러스터링 — RNA-seq 원안에는
-  없는 ATAC 전용 방어 코드). `2026-ben-mouse-atac`(rsq_cutoff=0.6, 34,959개 유의
+  없는 ATAC 전용 방어 코드). `2026-04-ben-mouse-atac`(rsq_cutoff=0.6, 34,959개 유의
   peak — max_peaks 코드 추가 전에 실행돼 그대로 완주했지만 사후적으로 위험했던
   사례로 기록) + `2026-06-jjh-mouse-atac`(rsq_cutoff=0.8, 27,838개, 6클러스터) 둘 다
   최종 CSV/xlsx/pattern plot/클러스터별 GO enrichment(6개 CSV씩) 정상 생성 확인.
@@ -481,7 +481,7 @@ rule run_coaccessibility_modules:
   31,285/17,059/9,346/2,860개로 실용적인 컷오프 하나로 프로젝트마다 다른 효과 크기에
   이식성 있게 대응하기 어려움이 확인됨. **RNA-seq 원안에는 없는 안전장치를 추가**:
   `max_peaks`(기본 5000) 설정 — padj_cutoff 통과分이 이를 초과하면 padj가 가장 작은
-  상위 `max_peaks`개만 사용. `2026-ben-mouse-atac`(padj_cutoff=1e-6, 55,707→5,000개로
+  상위 `max_peaks`개만 사용. `2026-04-ben-mouse-atac`(padj_cutoff=1e-6, 55,707→5,000개로
   캡됨) 실행 검증: degPatterns 정상 완료(4,995개 peak, zero-variance 5개 제외 → 8개
   module), pattern plot/heatmap/CSV/xlsx 정상 저장, 모듈별 GO enrichment 8개 CSV 정상
   생성. 재귀 크래시는 발생하지 않았음(max_peaks 캡 덕분으로 판단).
@@ -492,7 +492,7 @@ rule run_coaccessibility_modules:
   않았다. **`09_peak_overlap.R`/`10_timecourse_analysis.R`과 동일한 헬퍼 함수를 `10c`/
   `09c`에도 추가**(코드는 동일, `enrichment.term_cluster`/`enrichment.rrvgo` config는
   그대로 재사용 — 이 부분만 원안의 "config 재사용" 주장이 맞음)하고 각 클러스터/모듈의
-  GO enrichment 저장 직후 호출하도록 연결. `2026-ben-mouse-atac`의 coaccessibility
+  GO enrichment 저장 직후 호출하도록 연결. `2026-04-ben-mouse-atac`의 coaccessibility
   module로 재실행 검증: 8개 module 전부 term_cluster+rrvgo 정상 생성(예: module_3
   635 terms → term_cluster 409클러스터, rrvgo 63 parent groups), 총 40개
   go_termcluster_*/go_rrvgo_* 파일 확인. `10c`(masigpro)는 동일한 헬퍼 함수를 그대로
@@ -504,17 +504,17 @@ rule run_coaccessibility_modules:
   term_cluster/rrvgo CSV를 하나의 xlsx로 취합해주지 않는다(개별 CSV 자체는 정상
   산출물로 존재). 집계 xlsx가 필요해지면 별도 확장(`10e`/`10f`, `09e`/`09f` 또는
   기존 aggregator의 glob 패턴 확장)이 필요 — 이번 phase 범위 밖으로 남겨둠.
-- [x] **Phase 5 (완료, 2026-08-27)**: 하위 호환성 검증 — `2026-08-kty-atac`(신규 옵션
+- [x] **Phase 5 (완료, 2026-08-27)**: 하위 호환성 검증 — `2026-08-kty-human-atac`(신규 옵션
   전부 미설정, 기본값 false)로 dry-run한 결과 `run_omnibus_da_test`/
   `run_masigpro_timeseries_atac`/`run_coaccessibility_modules` 셋 다 job 목록에
   전혀 나타나지 않음(4 jobs 전부 기존 rule) — 확인. 추가로 이번 Phase 1~4에서 config를
-  변경하지 않은 나머지 프로젝트(`2025-ljh-hiy-mouse-atac`, `2026-ljh-hiy-human-atac`,
-  `2026-pym-mouse-atac`) 포함 6개 프로젝트 config 전체로 `snakemake --cores 1 -n`
+  변경하지 않은 나머지 프로젝트(`2025-12-hiy-mouse-atac`, `2025-09-hiy-human-atac`,
+  `2026-04-pym-mouse-atac`) 포함 6개 프로젝트 config 전체로 `snakemake --cores 1 -n`
   일괄 실행해 DAG가 에러 없이 빌드되는지 확인(전부 OK) — Snakefile 문법/와일드카드
   충돌 없음 최종 확인.
 - [x] **Phase 6a (완료, 2026-08-27)**: §2 재검토로 `hiy-mouse`/`hiy-human`도 maSigPro
   적용 대상임이 밝혀짐(위 "핵심 시사점" 참고) — metadata에 `time_h` 컬럼 추가
-  (`2025-ljh-hiy-mouse-atac/metadata.csv`는 로컬 파일, `2026-ljh-hiy-human-atac`는
+  (`2025-12-hiy-mouse-atac/metadata.csv`는 로컬 파일, `2025-09-hiy-human-atac`는
   `/media/ngs/MainStorage/.../analysis_ready/` 심볼릭 링크로 연결된 공유 데이터라
   기존 컬럼은 그대로 두고 `time_h`만 추가— 다른 파이프라인에 영향 없는 additive
   변경), `10c_run_masigpro_timeseries.R`에 **`variants` 기능 신규 추가**(전체
@@ -525,16 +525,16 @@ rule run_coaccessibility_modules:
   **실행 중 발견한 실제 버그**: `10c`에 `library(ggplot2)`가 빠져 있어서(다른
   term_cluster/rrvgo 호스트 스크립트 3개는 전부 갖고 있었음) acute variant의
   GO term_cluster 단계에서 `ggsave: could not find function`으로 **스크립트 전체가
-  죽어 chronic variant가 아예 실행되지 못함** — 즉시 수정. `2025-ljh-hiy-mouse-atac`로
+  죽어 chronic variant가 아예 실행되지 못함** — 즉시 수정. `2025-12-hiy-mouse-atac`로
   재실행 검증: acute(1339개 유의 peak) + chronic(388개 유의 peak) 둘 다
   `time_series/{acute,chronic}/` 하위에 독립적으로 정상 완료, 각각 term_cluster/rrvgo
-  파일까지 정상 생성 확인. **`2026-ljh-hiy-human-atac`도 이어서 실행 검증 완료**
+  파일까지 정상 생성 확인. **`2025-09-hiy-human-atac`도 이어서 실행 검증 완료**
   (2026-08-27): acute 38,455개/chronic 26,235개 유의 peak — 둘 다 `max_peaks=5000`
   캡이 정상 작동해 안전하게 클러스터링, ggplot2 수정 후 두 variant 모두 오류 없이
   완료(acute go_enrichment 2개 파일, chronic go_enrichment 12개 파일 생성 확인).
   두 hiy 프로젝트 모두 maSigPro variants 완전히 검증됨.
-- [x] **Phase 6b (완료, 2026-08-27)**: `2026-06-jjh-mouse-atac`/`2026-pym-mouse-atac`/
-  `2025-ljh-hiy-mouse-atac`/`2026-ljh-hiy-human-atac` 4개 프로젝트에
+- [x] **Phase 6b (완료, 2026-08-27)**: `2026-06-jjh-mouse-atac`/`2026-04-pym-mouse-atac`/
+  `2025-12-hiy-mouse-atac`/`2025-09-hiy-human-atac` 4개 프로젝트에
   `da_analysis.run_omnibus_test`/`peak_overlap.coaccessibility_modules` 추가하고
   `01a_run_omnibus_da_test.R` → `09c_run_coaccessibility_modules.R` 순으로 실행 검증:
   - `jjh-mouse-atac`: omnibus 108,224/168,849 유의 → coaccessibility padj≤1e-6 45,387개

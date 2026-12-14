@@ -1,6 +1,6 @@
 # =============================================================
 # ATAC-Seq Differential Accessibility (DA) Analysis - Config
-# Project : 2026-pym-mouse-atac
+# Project : 2026-04-pym-mouse-atac
 # Species : mouse (mm10)
 # Conditions: Veh (Vehicle), GABA, H2O2_1uM, H2O2_10uM (n=3 replicates each)
 # =============================================================
@@ -22,20 +22,20 @@ species: "mouse"
 # -------------------------
 # File Paths
 # -------------------------
-# post_pipeline이 data/2026-pym-mouse-atac/(analysis_ready symlink)로 전달한 입력만 참조
+# post_pipeline이 data/2026-04-pym-mouse-atac/(analysis_ready symlink)로 전달한 입력만 참조
 # nf-core/atacseq merged_library 수준 (생물학적 replicate per sample)
-count_matrix_path: "data/2026-pym-mouse-atac/consensus/consensus_peaks.mLb.clN.featureCounts.txt"
+count_matrix_path: "data/2026-04-pym-mouse-atac/consensus/consensus_peaks.mLb.clN.featureCounts.txt"
 
 # consensus peaks BED (HOMER/motif 분석 입력)
-consensus_peaks_path: "data/2026-pym-mouse-atac/consensus/consensus_peaks.mLb.clN.bed"
+consensus_peaks_path: "data/2026-04-pym-mouse-atac/consensus/consensus_peaks.mLb.clN.bed"
 
 # peak annotation 정보 (peak_id → chromosome/start/end/gene_id)
-peak_info_path: "data/2026-pym-mouse-atac/pym_peak_info.csv"
+peak_info_path: "data/2026-04-pym-mouse-atac/pym_peak_info.csv"
 
 # 샘플 메타데이터 (sample_id 열이 featureCounts 컬럼명과 일치해야 함)
-metadata_path: "data/2026-pym-mouse-atac/pym_sample_metadata.csv"
+metadata_path: "data/2026-04-pym-mouse-atac/pym_sample_metadata.csv"
 
-output_dir: "output/2026-pym-mouse-atac"
+output_dir: "output/2026-04-pym-mouse-atac"
 
 # -------------------------
 # DA Analysis Parameters
@@ -222,7 +222,7 @@ timecourse:
 bigwig:
   collect:              true
   merged_replicate_dir: ""
-  merged_library_dir:   "data/2026-pym-mouse-atac/bigwig/merged_library"
+  merged_library_dir:   "data/2026-04-pym-mouse-atac/bigwig/merged_library"
 
 # -------------------------
 # IGV Bundle (optional)

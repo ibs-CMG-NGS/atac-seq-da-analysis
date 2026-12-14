@@ -20,9 +20,9 @@
 
 | 프로젝트 | 비교군 | DA | GO/KEGG | HOMER Motif | chromVAR | Overlap | Timecourse |
 |----------|--------|:--:|:-------:|:-----------:|:--------:|:-------:|:----------:|
-| 2026-ben-mouse-atac | 5개 (3H/6H/1D/2D/3D vs CONTROL) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 2025-ljh-hiy-mouse-atac | 4개 (Acute 1D/3D, Chronic 100/200uM vs Control) | ✅ | ✅ | ⚠️ peaks 부족 | ✅ | ✅ | ✅ |
-| 2026-pym-mouse-atac | 3개 (GABA/H2O2_1uM/H2O2_10uM vs Veh) | ✅ | ✅ | ⚠️ DA peaks 없음 | ✅ | ✅ | — |
+| 2026-04-ben-mouse-atac | 5개 (3H/6H/1D/2D/3D vs CONTROL) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 2025-12-hiy-mouse-atac | 4개 (Acute 1D/3D, Chronic 100/200uM vs Control) | ✅ | ✅ | ⚠️ peaks 부족 | ✅ | ✅ | ✅ |
+| 2026-04-pym-mouse-atac | 3개 (GABA/H2O2_1uM/H2O2_10uM vs Veh) | ✅ | ✅ | ⚠️ DA peaks 없음 | ✅ | ✅ | — |
 
 > **ben HOMER**: 2026-06-10 `comment.char` 버그 수정 후 5개 비교군 전체 재실행 완료.  
 > **ljh-hiy HOMER**: peaks 부족으로 knownResults 없음 (최대 down=35). `.motif_done.flag` 생성으로 output structure 일치.  

@@ -20,7 +20,7 @@
 #      KEGG barplot(module_{id}_KEGG.csv)
 #
 # 사용법: Rscript 26_compose_coexpression_figure.R <config_path> <variant_label>
-#   예) Rscript 26_compose_coexpression_figure.R configs/config_2026-ljh-hiy-human-atac.yaml acute1d_chronic24h
+#   예) Rscript 26_compose_coexpression_figure.R configs/config_2025-09-hiy-human-atac.yaml acute1d_chronic24h
 
 suppressPackageStartupMessages({
   library(yaml)

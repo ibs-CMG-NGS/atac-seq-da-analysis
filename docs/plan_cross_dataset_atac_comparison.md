@@ -5,7 +5,7 @@
 > 세 번째 계획 문서다. 앞의 두 계획서가 다루는 것은 **한 프로젝트 안의 여러 조건**
 > 비교였다면(같은 peakset 공유), 이 문서는 **서로 다른 프로젝트(데이터셋) 2개 이상**을
 > 비교하는 것을 다룬다 — peak_id/좌표가 데이터셋마다 독립적이고 genome build/종까지
-> 다를 수 있어(예: `2025-ljh-hiy-mouse-atac`=mm39, `2026-ljh-hiy-human-atac`=hg38)
+> 다를 수 있어(예: `2025-12-hiy-mouse-atac`=mm39, `2025-09-hiy-human-atac`=hg38)
 > 접근 방식이 근본적으로 다르다.
 
 ## 0. 배경 및 확정된 범위
@@ -63,7 +63,7 @@ peak_overlap:
         include_groups: ["Control", "Acute_1D", "Chronic_24H"]
 ```
 
-`2025-ljh-hiy-mouse-atac`/`2026-ljh-hiy-human-atac` 둘 다에 위 `variants` 추가.
+`2025-12-hiy-mouse-atac`/`2025-09-hiy-human-atac` 둘 다에 위 `variants` 추가.
 출력: `coexpression_modules/acute1d_chronic24h/coaccessibility_module_assignments.csv`
 등(기존 전체 5조건 버전은 `coexpression_modules/` 바로 아래에 그대로 유지).
 
@@ -95,9 +95,9 @@ peak_overlap:
 output_dir: "output/cross_species_hiy-mouse-vs-human"
 datasets:
   - label: "mouse"
-    config: "configs/config_2025-ljh-hiy-mouse.yaml"
+    config: "configs/config_2025-12-hiy-mouse-atac.yaml"
   - label: "human"
-    config: "configs/config_2026-ljh-hiy-human-atac.yaml"
+    config: "configs/config_2025-09-hiy-human-atac.yaml"
 pairs:
   - "Acute_1D_vs_Control"
   - "Acute_3D_vs_Control"
@@ -165,7 +165,7 @@ pair별로 반복(같은 프로젝트 내 total/up/down 세트별로도 반복 �
   밖 공통 코드로 옮기고, `include_groups` 필터링·VST·degPatterns·플롯·CSV/xlsx
   저장·GO enrichment는 루프 안에서 variant별로 수행하도록 리팩터링. `max_peaks`
   안전장치(default 5000, R-squared 기준 랭킹 truncate)도 함께 이식.
-  `configs/config_2025-ljh-hiy-mouse.yaml`/`configs/config_2026-ljh-hiy-human-atac.yaml`
+  `configs/config_2025-12-hiy-mouse-atac.yaml`/`configs/config_2025-09-hiy-human-atac.yaml`
   양쪽에 `peak_overlap.coaccessibility_modules.variants`로 `label: null`(기존 5조건
   전체 버전, 하위 디렉토리 없이 `coexpression_modules/` 바로 아래 유지)과
   `label: "acute1d_chronic24h"`(`include_groups: [Control, Acute_1D, Chronic_24H]`)

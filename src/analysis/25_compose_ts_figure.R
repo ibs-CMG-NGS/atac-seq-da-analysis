@@ -23,7 +23,7 @@
 # 해당 서브패널만 "데이터 없음" 플레이스홀더로 대체하고 나머지는 정상 출력한다.
 #
 # 사용법: Rscript 25_compose_ts_figure.R <config_path> <variant_label>
-#   예) Rscript 25_compose_ts_figure.R configs/config_2026-ljh-hiy-human-atac.yaml chronic
+#   예) Rscript 25_compose_ts_figure.R configs/config_2025-09-hiy-human-atac.yaml chronic
 
 suppressPackageStartupMessages({
   library(yaml)

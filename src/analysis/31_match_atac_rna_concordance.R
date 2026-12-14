@@ -19,7 +19,7 @@
 #   예) Rscript 31_match_atac_rna_concordance.R \
 #         configs/cross_dataset_hiy-mouse-vs-human.yaml \
 #         output/cross_species_hiy-mouse-vs-human/temporal_pattern_genes_human_Acute_1D_vs_Control_Promoter_up.csv \
-#         /home/ngs/ngs-pipeline/RNA-Seq_DE_GO_analysis/output/2026-06-hiy-human-rna-qcpass-1
+#         /home/ngs/ngs-pipeline/RNA-Seq_DE_GO_analysis/output/2025-09-hiy-human-rna-qcpass-1
 
 suppressPackageStartupMessages({
   library(yaml)

@@ -21,7 +21,7 @@ python3 run_batch_analysis.py
 python3 run_batch_analysis.py --project ben
 
 # 정확히 일치하는 프로젝트
-python3 run_batch_analysis.py --project 2026-ben-mouse-atac
+python3 run_batch_analysis.py --project 2026-04-ben-mouse-atac
 ```
 
 ### 동시 실행 프로젝트 수 제어
@@ -75,16 +75,16 @@ $ python3 run_batch_analysis.py
 
 2026-06-28 15:30:45 - INFO - ATAC-Seq DA Analysis 배치 실행 시작
 2026-06-28 15:30:45 - INFO - 실행할 프로젝트 (5개):
-2026-06-28 15:30:45 - INFO -   1. 2025-ljh-hiy-mouse-atac
-2026-06-28 15:30:45 - INFO -   2. 2026-ben-mouse-atac
-2026-06-28 15:30:45 - INFO -   3. 2026-ljh-hiy-human-atac
-2026-06-28 15:30:45 - INFO -   4. 2026-pym-mouse-atac
+2026-06-28 15:30:45 - INFO -   1. 2025-12-hiy-mouse-atac
+2026-06-28 15:30:45 - INFO -   2. 2026-04-ben-mouse-atac
+2026-06-28 15:30:45 - INFO -   3. 2025-09-hiy-human-atac
+2026-06-28 15:30:45 - INFO -   4. 2026-04-pym-mouse-atac
 2026-06-28 15:30:45 - INFO -   5. 2026-06-jjh-mouse-atac
-2026-06-28 15:30:45 - INFO - [2025-ljh-hiy-mouse-atac] 시작...
-2026-06-28 15:30:45 - INFO - [2026-ben-mouse-atac] 시작...
+2026-06-28 15:30:45 - INFO - [2025-12-hiy-mouse-atac] 시작...
+2026-06-28 15:30:45 - INFO - [2026-04-ben-mouse-atac] 시작...
 ...
-2026-06-28 15:45:30 - INFO - [2025-ljh-hiy-mouse-atac] ✅ 완료
-2026-06-28 15:45:45 - INFO - [2026-ben-mouse-atac] ✅ 완료
+2026-06-28 15:45:30 - INFO - [2025-12-hiy-mouse-atac] ✅ 완료
+2026-06-28 15:45:45 - INFO - [2026-04-ben-mouse-atac] ✅ 완료
 ...
 2026-06-28 16:00:00 - INFO - 배치 실행 완료
 2026-06-28 16:00:00 - INFO - 결과 요약:
@@ -97,8 +97,8 @@ $ python3 run_batch_analysis.py
 $ python3 run_batch_analysis.py --project ljh --max-parallel 1
 
 # ljh가 포함된 프로젝트만 순차 실행
-# - 2025-ljh-hiy-mouse-atac
-# - 2026-ljh-hiy-human-atac
+# - 2025-12-hiy-mouse-atac
+# - 2025-09-hiy-human-atac
 ```
 
 ## 📁 로그 파일

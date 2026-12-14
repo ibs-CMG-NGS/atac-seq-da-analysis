@@ -225,7 +225,7 @@ file.copy("src/analysis/31_match_atac_rna_concordance.R", file.path(b4, "example
 concordance_cols <- grep("^concordance_", colnames(conc_df), value = TRUE)
 write_metadata(
   b4, figure_id = "atac_rna_concordance", plot_type = "concordance_stacked_bar",
-  data_source = "31_match_atac_rna_concordance.R (RNA-Seq_DE_GO_analysis/2026-06-hiy-human-rna-qcpass-1, fdr_cutoff=0.05)",
+  data_source = "31_match_atac_rna_concordance.R (RNA-Seq_DE_GO_analysis/2025-09-hiy-human-rna-qcpass-1, fdr_cutoff=0.05)",
   plot_params = list(
     gene_col = "human_symbol", class_col = "pattern_class",
     concordance_cols = concordance_cols,

@@ -17,7 +17,7 @@
 #   예) Rscript 32_motif_enrichment_by_pattern.R \
 #         configs/cross_dataset_hiy-mouse-vs-human.yaml \
 #         output/cross_species_hiy-mouse-vs-human/temporal_pattern_genes_human_Acute_1D_vs_Control_Promoter_up.csv \
-#         configs/config_2026-ljh-hiy-human-atac.yaml
+#         configs/config_2025-09-hiy-human-atac.yaml
 
 suppressPackageStartupMessages({
   library(yaml)

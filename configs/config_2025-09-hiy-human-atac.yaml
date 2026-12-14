@@ -1,10 +1,10 @@
 # =============================================================
 # ATAC-Seq Differential Accessibility (DA) Analysis - Config
-# Project : 2026-ljh-hiy-human-atac
+# Project : 2025-09-hiy-human-atac
 # Species : Human (GRCh38 / hg38) — Gencode v45
 # Design  : 5 conditions × 3 replicates
 #           Control | Acute_1D | Acute_3D | Chronic_24H | Chronic_48H
-# (mouse counterpart: config_2025-ljh-hiy-mouse.yaml — 동일 실험 디자인)
+# (mouse counterpart: config_2025-12-hiy-mouse-atac.yaml — 동일 실험 디자인)
 # =============================================================
 
 # ── nf-core/atacseq params (methods section용) ───────────────────
@@ -16,7 +16,7 @@ nf_params_path: "/home/ngs/ngs-pipeline/atac-seq-pipeline/params_ljh-hiy-human.y
 # ── Researcher & Project Metadata ────────────────────────────────
 researcher: ["ljh", "hiy"]
 primary_researcher: "hiy"
-project_name: "2026-06-hiy-human-atac"
+project_name: "2025-09-hiy-human-atac"
 analysis_date: "2026-06-30"
 
 species: "human"
@@ -24,13 +24,13 @@ species: "human"
 # -------------------------
 # File Paths
 # -------------------------
-# post_pipeline이 data/2026-ljh-hiy-human-atac/(analysis_ready symlink)로 전달한 입력만 참조
-count_matrix_path:    "data/2026-ljh-hiy-human-atac/consensus/consensus_peaks.mLb.clN.featureCounts.txt"
-consensus_peaks_path: "data/2026-ljh-hiy-human-atac/consensus/consensus_peaks.mLb.clN.bed"
-peak_info_path:       "data/2026-ljh-hiy-human-atac/ljh-hiy-human_peak_info.csv"
-metadata_path:        "data/2026-ljh-hiy-human-atac/ljh-hiy-human_sample_metadata.csv"
+# post_pipeline이 data/2025-09-hiy-human-atac/(analysis_ready symlink)로 전달한 입력만 참조
+count_matrix_path:    "data/2025-09-hiy-human-atac/consensus/consensus_peaks.mLb.clN.featureCounts.txt"
+consensus_peaks_path: "data/2025-09-hiy-human-atac/consensus/consensus_peaks.mLb.clN.bed"
+peak_info_path:       "data/2025-09-hiy-human-atac/ljh-hiy-human_peak_info.csv"
+metadata_path:        "data/2025-09-hiy-human-atac/ljh-hiy-human_sample_metadata.csv"
 
-output_dir: "output/2026-ljh-hiy-human-atac"
+output_dir: "output/2025-09-hiy-human-atac"
 
 # -------------------------
 # DA Analysis Parameters
@@ -244,8 +244,8 @@ timecourse:
 # ── BigWig collection ────────────────────────────────────────────
 bigwig:
   collect:              true
-  merged_replicate_dir: "data/2026-ljh-hiy-human-atac/bigwig/merged_replicate"
-  merged_library_dir:   "data/2026-ljh-hiy-human-atac/bigwig/merged_library"
+  merged_replicate_dir: "data/2025-09-hiy-human-atac/bigwig/merged_replicate"
+  merged_library_dir:   "data/2025-09-hiy-human-atac/bigwig/merged_library"
 
 # -------------------------
 # IGV Bundle (optional)

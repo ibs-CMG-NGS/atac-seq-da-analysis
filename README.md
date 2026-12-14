@@ -9,9 +9,9 @@ RNA-Seq_DE_GO_analysis 파이프라인과 동일한 Snakemake 구조를 채택�
 
 | 프로젝트 | 종 | 비교군 수 | 비고 |
 |----------|----|:---------:|------|
-| 2026-ben-mouse-atac | Mouse (mm10) | 5 | 3H/6H/1D/2D/3D vs CONTROL |
-| 2025-ljh-hiy-mouse-atac | Mouse (mm10) | 4 | Acute 1D/3D, Chronic 100/200uM vs Control |
-| 2026-pym-mouse-atac | Mouse (mm10) | 3 | GABA/H2O2_1uM/H2O2_10uM vs Veh |
+| 2026-04-ben-mouse-atac | Mouse (mm10) | 5 | 3H/6H/1D/2D/3D vs CONTROL |
+| 2025-12-hiy-mouse-atac | Mouse (mm10) | 4 | Acute 1D/3D, Chronic 100/200uM vs Control |
+| 2026-04-pym-mouse-atac | Mouse (mm10) | 3 | GABA/H2O2_1uM/H2O2_10uM vs Veh |
 
 ---
 

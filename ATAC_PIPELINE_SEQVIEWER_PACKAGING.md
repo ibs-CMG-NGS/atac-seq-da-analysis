@@ -2,7 +2,7 @@
 
 ## 배경
 
-`2026-ljh-hiy-human-atac`(human) 결과를 CMG-SeqViewer Database Browser로 들여오는 과정에서
+`2025-09-hiy-human-atac`(human) 결과를 CMG-SeqViewer Database Browser로 들여오는 과정에서
 두 가지 문제를 발견했다. 둘 다 **앱 버그가 아니라 3차 분석 파이프라인이 `seqviewer/datasets/`
 패키지를 만들 때 빠뜨린 부분**이며, 다음 파이프라인 개선 시 반영이 필요하다.
 
