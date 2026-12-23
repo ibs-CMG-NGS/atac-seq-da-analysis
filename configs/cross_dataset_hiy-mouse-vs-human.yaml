@@ -2,7 +2,7 @@
 # Cross-Dataset(종 간) GO Term 비교 - Config
 # docs/plan_cross_dataset_atac_comparison.md §2(scope C)
 #
-# 2025-ljh-hiy-mouse-atac(mm39) vs 2026-ljh-hiy-human-atac(hg38)
+# 2025-12-hiy-mouse-atac(mm39) vs 2025-09-hiy-human-atac(hg38)
 # 대응 pair 4개(Acute_1D/3D, Chronic_24H/48H each vs Control) GO term 비교.
 # =============================================================
 
@@ -10,9 +10,9 @@ output_dir: "output/cross_species_hiy-mouse-vs-human"
 
 datasets:
   - label: "mouse"
-    config: "configs/config_2025-ljh-hiy-mouse.yaml"
+    config: "configs/config_2025-12-hiy-mouse-atac.yaml"
   - label: "human"
-    config: "configs/config_2026-ljh-hiy-human-atac.yaml"
+    config: "configs/config_2025-09-hiy-human-atac.yaml"
 
 pairs:
   - "Acute_1D_vs_Control"

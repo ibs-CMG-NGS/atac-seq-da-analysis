@@ -85,8 +85,9 @@ padj_cutoff <- config$da_analysis$padj_cutoff  %||% 0.05
 lfc_cutoff  <- config$da_analysis$log2fc_cutoff %||% 1.0
 
 # 기본 results
+# DESeq2 coef 이름 규칙: make.names("{group_var}_{compare_group}_vs_{base_group}") ("HP-1H" → "HP.1H")
 res_name <- resultsNames(dds)
-compare_coef <- res_name[grepl(paste0("_", compare_group, "$"), res_name)]
+compare_coef <- res_name[res_name == make.names(paste0(group_var, "_", compare_group, "_vs_", base_group))]
 
 res <- results(dds,
                contrast = c(group_var, compare_group, base_group),
@@ -95,7 +96,9 @@ res <- results(dds,
 # LFC shrinkage (apeglm): coef 이름이 있을 때만
 res_shrunk <- tryCatch({
   if (length(compare_coef) == 1) {
-    lfcShrink(dds, coef = compare_coef, type = "apeglm", res = res, quiet = TRUE)
+    # res도 name=으로 다시 뽑는다: contrast=로 만든 res는 원래 그룹명("HP-1H")을 써서 lfcShrink의 coef 일치 검사에 실패한다
+    lfcShrink(dds, coef = compare_coef, type = "apeglm", quiet = TRUE,
+              res = results(dds, name = compare_coef, alpha = padj_cutoff))
   } else {
     message("apeglm shrinkage 건너뜀 (coef 이름 불명확). ashr 사용.")
     lfcShrink(dds, contrast = c(group_var, compare_group, base_group),

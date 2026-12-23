@@ -118,6 +118,16 @@ write_json(manifest, manifest_path, pretty = TRUE, auto_unbox = TRUE)
 cat(sprintf("\nManifest saved: %s\n", manifest_path))
 
 # ─────────────────────────────────────────────────────────────
+# 카탈로그 stamp: 프로젝트 메타정보(project_name, experiment_id, contrast, organism, 연구자,
+# 게놈, dataset_id 등)를 랩 데이터 카탈로그(cmg-data-catalog) 값으로 채운다.
+# RNA-Seq_DE_GO_analysis와 같은 코드·같은 규칙. ZIP에 들어가기 전에 실행해야 한다.
+# ─────────────────────────────────────────────────────────────
+catalog_repo <- config$collection$catalog_repo %||% "/home/ngs/ngs-pipeline/cmg-data-catalog"
+stamp_status <- system2("python", c(file.path(catalog_repo, "bin", "catalog"), "stamp",
+                                    "--manifest", manifest_path, "--pipeline-config", config_path))
+if (stamp_status != 0) stop("catalog stamp failed (cmg-data-catalog 확인)")
+
+# ─────────────────────────────────────────────────────────────
 # tf_variability.csv 를 datasets/ 폴더에 평평하게 복사
 # (ATAC_PIPELINE_SEQVIEWER_PACKAGING.md 문제 1)
 # CMG-SeqViewer chromVAR 로더는 parquet 폴더 기준 상위 3단계까지만 탐색하므로,
@@ -135,6 +145,13 @@ if (length(chromvar_entries) > 0) {
                 tf_variability_src))
   }
 }
+
+# ─────────────────────────────────────────────────────────────
+# 납품 전 점검: 앱의 기준 점검 스크립트(cmg-seqviewer scripts/check_manifest.py, 카탈로그에 사본)로
+# 확인한다. RNA-Seq_DE_GO_analysis의 06c와 같은 점검. 통과하지 못하면 ZIP을 만들지 않는다.
+# ─────────────────────────────────────────────────────────────
+check_status <- system2("python", c(file.path(catalog_repo, "bin", "catalog"), "check", seqviewer_dir))
+if (check_status != 0) stop("SeqViewer manifest check failed (위 오류 확인, 기준: cmg-seqviewer check_manifest.py)")
 
 # ─────────────────────────────────────────────────────────────
 # ZIP 패키지 생성 (manifest + 모든 parquet + tf_variability.csv)

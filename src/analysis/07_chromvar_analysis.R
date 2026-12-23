@@ -23,6 +23,8 @@ suppressPackageStartupMessages({
   library(pheatmap)
   library(RColorBrewer)
   library(openxlsx)
+  library(arrow)
+  library(jsonlite)
 })
 
 source("src/utils/load_data.R")
@@ -138,6 +140,36 @@ message("Chromatin deviations 계산 중...")
 dev   <- computeDeviations(object = se, annotations = motif_ix,
                            background_peaks = bg)
 z_mat <- deviationScores(dev)   # motifs × all samples
+
+# ── 시료별 deviation 행렬 → SeqViewer sample_matrix ───────────
+# 앱이 아직 반입하지 않는 유형이라 catalog stamp가 unsupported_datasets[]로 옮긴다.
+if (config$seqviewer$run_export %||% TRUE) {
+  sv_dir     <- file.path(config$output_dir, "seqviewer")
+  project_id <- config$collection$project_id %||% config$project_name %||%
+                basename(sub("/+$", "", config$output_dir))
+  dev_file   <- paste0(project_id, "_chromvar_dev.parquet")
+  for (d in c("datasets", "staging")) dir.create(file.path(sv_dir, d), recursive = TRUE, showWarnings = FALSE)
+
+  tf_names <- setNames(name(motifs), ID(motifs))
+  dev_df   <- data.frame(motif_id = rownames(z_mat), tf = unname(tf_names[rownames(z_mat)]),
+                         z_mat, check.names = FALSE, row.names = NULL)
+  write_parquet(dev_df, file.path(sv_dir, "datasets", dev_file))
+  write_json(list(list(
+    alias                = "chromVAR deviation z-scores (all samples)",
+    original_filename    = dev_file,
+    dataset_type         = "sample_matrix",
+    matrix_kind          = "chromvar_dev",
+    assay_type           = "atac-seq",
+    experiment_condition = paste(unique(metadata[colnames(z_mat), group_var]), collapse = " / "),
+    samples              = as.list(colnames(z_mat)),
+    row_count            = nrow(dev_df),
+    import_date          = format(Sys.time(), "%Y-%m-%dT%H:%M:%S"),
+    file_path            = dev_file,
+    notes                = sprintf("chromVAR deviationScores, JASPAR2020 %s vertebrates", jaspar_collection),
+    tags                 = list("chromVAR", "TF", "ATAC")
+  )), file.path(sv_dir, "staging", "chromvar_dev_entries.json"), pretty = TRUE, auto_unbox = TRUE)
+  message(sprintf("chromVAR deviation 행렬 저장: %s (%d motifs x %d samples)", dev_file, nrow(z_mat), ncol(z_mat)))
+}
 
 # ── TF variability (전체 샘플 기준) ───────────────────────────
 var_res <- computeVariability(dev)

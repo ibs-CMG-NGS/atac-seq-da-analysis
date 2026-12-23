@@ -24,7 +24,7 @@
 > `pvalueCutoff`/`qvalueCutoff`를 실제 컷오프로 넘기면 저장 시점에 결과가 걸러진다")가 **이 버전에서는
 > 사실이 아님**이 확인됐다. `pvalueCutoff=0.05, qvalueCutoff=0.25`로 호출하든 `1.0, 1.0`으로 호출하든
 > `@result`에 담기는 행(raw pvalue 최대 0.999까지 포함)이 **완전히 동일**하다(랜덤 유전자셋과
-> `2026-ben-mouse-atac/1D_vs_CONTROL` 실데이터 둘 다로 확인, GO BP/CC/MF CSV byte-identical).
+> `2026-04-ben-mouse-atac/1D_vs_CONTROL` 실데이터 둘 다로 확인, GO BP/CC/MF CSV byte-identical).
 > 즉 **ATAC-DA는 처음부터 raw 전체 결과를 저장해 왔다** — cutoff 인자는 이 clusterProfiler
 > 버전에서 사실상 무시된다.
 >
@@ -36,7 +36,7 @@
 >   읽어 시트에 쓸 때 **한 번도 유의성 필터링을 하지 않았다** — cutoff가 애초에 저장 시점에 걸러진다는
 >   잘못된 전제 위에 짜여 있었기 때문. 실제로는 저장된 CSV가 raw 전체였으므로 **기존에 완료된 모든
 >   프로젝트의 `final_go_result.xlsx`에 비유의미 term이 그대로 섞여 들어가 있었다**(예:
->   `2026-ben-mouse-atac/1D_vs_CONTROL` TOTAL_BP 시트가 실제로는 4144개 유의미 term이어야 하는데
+>   `2026-04-ben-mouse-atac/1D_vs_CONTROL` TOTAL_BP 시트가 실제로는 4144개 유의미 term이어야 하는데
 >   8683개 — raw 전체 — 가 들어가 있었음, 실측 확인). `04_go_barplots.R`은 이미 자체적으로
 >   `p.adjust`/`qvalue` 필터를 걸고 있어 영향 없었음. `07_generate_summary_report.R`의 GO 요약
 >   테이블도 같은 이유로 미검증 상태였음(top-5가 p-value 정렬이라 실제로 눈에 띄는 오류는 적었지만
@@ -44,7 +44,7 @@
 > - **적용 완료**: `03_peak_annotation_go.R`(cutoff 1.0/1.0 + dotplot용 별도 유의성 필터),
 >   `04_go_barplots.R`(qvalue 조건 추가), `06_generate_da_table.R`(GO/KEGG 시트 작성 전 유의성 필터
 >   추가 — **실질적 버그 수정**), `07_generate_summary_report.R`(`read_go()`에 유의성 필터 추가 —
->   **실질적 버그 수정**) 네 파일 모두 수정 및 `2026-ben-mouse-atac/1D_vs_CONTROL`로 실행 검증 완료.
+>   **실질적 버그 수정**) 네 파일 모두 수정 및 `2026-04-ben-mouse-atac/1D_vs_CONTROL`로 실행 검증 완료.
 > - **해결됨 (Phase 6, 2026-08-26)**: 기존 완료 프로젝트들의 `final_go_result.xlsx`/
 >   `summary_report.html`을 다시 생성해 비유의미 term을 제거하는 작업은 사용자 확인 후
 >   Phase 6 백필에 포함해서 처리 완료(6개 프로젝트 전체). Google Drive 재업로드는 별도이며
@@ -188,12 +188,12 @@ enrichment:
 
 | ATAC 프로젝트 | 조건 수 | RNA-seq 대응 프로젝트 | 추천 `groups` |
 |---|---|---|---|
-| `config_2025-ljh-hiy-mouse.yaml` | 4 (Acute_1D/3D, Chronic_24H/48H vs Control) | `2026-06-hiy-mouse-rna` | `acute: [Acute_1D_vs_Control, Acute_3D_vs_Control]`, `chronic: [Chronic_24H_vs_Control, Chronic_48H_vs_Control]` |
-| `config_2026-ljh-hiy-human-atac.yaml` | 4 (동일 패턴) | `2026-06-hiy-human-rna` | 위와 동일 (조건명 그대로) |
-| `config_2026-pym-mouse.yaml` | 3 (GABA/H2O2_1uM/H2O2_10uM vs Veh) | `2026-04-pym-rna` | groups 없이 공통 term 분석만 (RNA-seq에서와 동일 판단 — 자연스러운 2분할 없음) |
-| `config_2026-ben-mouse.yaml` | 5 (3H/6H/1D/2D/3D vs CONTROL) | `2026-05-ben-rna` | `early: [3H_vs_CONTROL, 6H_vs_CONTROL]`, `late: [1D_vs_CONTROL, 2D_vs_CONTROL, 3D_vs_CONTROL]` |
+| `config_2025-12-hiy-mouse-atac.yaml` | 4 (Acute_1D/3D, Chronic_24H/48H vs Control) | `2025-12-hiy-mouse-rna` | `acute: [Acute_1D_vs_Control, Acute_3D_vs_Control]`, `chronic: [Chronic_24H_vs_Control, Chronic_48H_vs_Control]` |
+| `config_2025-09-hiy-human-atac.yaml` | 4 (동일 패턴) | `2025-09-hiy-human-rna` | 위와 동일 (조건명 그대로) |
+| `config_2026-04-pym-mouse-atac.yaml` | 3 (GABA/H2O2_1uM/H2O2_10uM vs Veh) | `2026-04-pym-mouse-rna` | groups 없이 공통 term 분석만 (RNA-seq에서와 동일 판단 — 자연스러운 2분할 없음) |
+| `config_2026-04-ben-mouse-atac.yaml` | 5 (3H/6H/1D/2D/3D vs CONTROL) | `2026-05-ben-mouse-rna` | `early: [3H_vs_CONTROL, 6H_vs_CONTROL]`, `late: [1D_vs_CONTROL, 2D_vs_CONTROL, 3D_vs_CONTROL]` |
 | `config_2026-06-jjh-mouse-atac.yaml` | 3 (10min/1H/4H vs Ctrl) | (RNA-seq 대응 없음) | groups 없이 공통 term만, 또는 early=[10min,1H]/late=[4H] 시도 |
-| `config_2026-08-kty-atac.yaml` | **1** (Axl_ICD vs mock) | — | **적용 대상 아님** (cross_condition은 조건 2개 이상 필요) |
+| `config_2026-08-kty-human-atac.yaml` | **1** (Axl_ICD vs mock) | — | **적용 대상 아님** (cross_condition은 조건 2개 이상 필요) |
 
 RNA-seq 쪽에서 이미 이 정확한 실험 설계로 cross_condition을 돌려본 결과(방향역전 term의 낮은
 gene Jaccard, hiy-mouse의 DOWN 쪽 압도적 우세 등)가 있으니, ATAC 결과와 **RNA-seq 결과를
@@ -374,16 +374,16 @@ rule run_cross_condition_comparison:
 ## 6. 검증 절차 (권장 순서)
 
 1. `bioconductor-rrvgo` 등 위 의존성을 conda env에 설치 (`conda install -n <env> -c bioconda -c conda-forge ...`)
-2. 이미 완료된 프로젝트 하나로 스크립트 단위 테스트 — 예: `output/2026-ben-mouse-atac/pairwise/{pair}/`
+2. 이미 완료된 프로젝트 하나로 스크립트 단위 테스트 — 예: `output/2026-04-ben-mouse-atac/pairwise/{pair}/`
    (이미 `go_enrichment_*.csv`가 존재하므로 `03_peak_annotation_go.R` 전체를 다시 안 돌려도, 이식한
    term_cluster/rrvgo 블록만 별도 스크립트로 분리해서 기존 CSV를 바로 읽게 만들면 더 빠르게 검증 가능
    — RNA-seq도 초반에 이 방식으로 실데이터 먼저 검증 후 backfill했음)
 3. `05b`/`05d` 신규 스크립트를 기존 완료 프로젝트에 직접 호출해서 xlsx 산출물 확인
 4. `13_run_cross_condition_comparison.R`은 §3C 표에서 조건이 이미 여러 개인 프로젝트
-   (`2025-ljh-hiy-mouse`, `2026-ljh-hiy-human-atac`, `2026-pym-mouse`, `2026-ben-mouse`,
-   `2026-06-jjh-mouse-atac`)로 바로 실데이터 검증 가능 — `2026-08-kty-atac`은 조건 1개라 제외
+   (`2025-ljh-hiy-mouse`, `2025-09-hiy-human-atac`, `2026-pym-mouse`, `2026-ben-mouse`,
+   `2026-06-jjh-mouse-atac`)로 바로 실데이터 검증 가능 — `2026-08-kty-human-atac`은 조건 1개라 제외
 5. §3D(timecourse/overlap)는 이미 `timecourse/go_enrichment/`, `multi_comparison/go_enrichment/`
-   산출물이 있는 `2026-ben-mouse-atac`, `2026-06-jjh-mouse-atac` 등으로 바로 검증 가능
+   산출물이 있는 `2026-04-ben-mouse-atac`, `2026-06-jjh-mouse-atac` 등으로 바로 검증 가능
 6. Snakefile rule 연동 후 dry-run(`snakemake -n`)으로 DAG 확인
 7. 기존 완료 프로젝트들에 대해 새 output만 타겟팅하는 저비용 백필 진행(전체 파이프라인 재실행 아님 —
    `.enrichment_done.flag`/`.timecourse_done.flag`/`.overlap_done.flag`만 있으면 됨)
@@ -398,13 +398,13 @@ rule run_cross_condition_comparison:
       `@result`를 필터링하지 않았음, 기존 CSV가 이미 raw 전체였음이 확인됨 → **CSV 백필 불필요**).
       대신 dotplot 표시용 유의성 필터를 `03`에 명시적으로 추가했고, 같은 잘못된 전제 위에 있던
       `04_go_barplots.R`/`06_generate_da_table.R`/`07_generate_summary_report.R`에도 유의성
-      필터를 추가(`06`/`07`은 실질적 버그 수정). `2026-ben-mouse-atac/1D_vs_CONTROL`로 03/06
+      필터를 추가(`06`/`07`은 실질적 버그 수정). `2026-04-ben-mouse-atac/1D_vs_CONTROL`로 03/06
       재실행 검증 완료(TOTAL_BP 시트가 8683→4144개 유의미 term으로 정정됨).
 - [x] **Phase 1 (완료, 2026-08-26)**: Jaccard term_cluster 이식 — `03_peak_annotation_go.R`에
       term_cluster 블록 추가, `03b_generate_clustered_go_table.R` 신설(symbol 변환 로직 제거),
       `configs/template/config.yml`에 `enrichment.term_cluster` 추가, `environment.yml`에
       `bioconductor-ggtree`/`r-shadowtext` 추가(둘 다 이미 설치돼 있었음 — 재현성 위해 명시).
-      `2026-ben-mouse-atac/1D_vs_CONTROL`로 03/03b 재실행 검증: `go_termcluster_*.csv` 6개
+      `2026-04-ben-mouse-atac/1D_vs_CONTROL`로 03/03b 재실행 검증: `go_termcluster_*.csv` 6개
       (UP/DOWN × BP/CC/MF) 정상 생성, `final_go_clustered_results.xlsx` 6시트·867 클러스터,
       `cluster_id` 파일 전체 유일성 확인(867/867 unique). treeplot PNG 생성 시 `Invalid edge
       matrix for <phylo>` 경고가 종종 뜨지만 ggtree가 tbl_df fallback으로 처리해 PNG는 정상
@@ -414,7 +414,7 @@ rule run_cross_condition_comparison:
       `enrichment.rrvgo` 추가, `environment.yml`에 rrvgo/gosemsim/hdo.db/go.db/igraph/ggraph
       추가(rrvgo만 실제 신규 설치 필요했음 — `conda install -n atac-seq-da-analysis -c bioconda
       -c conda-forge bioconductor-rrvgo` 완료, 나머지는 이미 설치돼 있었음).
-      `2026-ben-mouse-atac/1D_vs_CONTROL`로 03/03d 재실행 검증: `go_rrvgo_*.csv`/scatter/treemap
+      `2026-04-ben-mouse-atac/1D_vs_CONTROL`로 03/03d 재실행 검증: `go_rrvgo_*.csv`/scatter/treemap
       png 6세트 정상 생성(예: UP_BP 2139→135 parent groups), `final_go_rrvgo_clustered_results.xlsx`
       6시트·326클러스터·`cluster_id` 전역 유일성 확인, `Representative Term`/`Algorithm` 컬럼도
       스펙대로 채워짐.
@@ -423,11 +423,11 @@ rule run_cross_condition_comparison:
       블록)는 §3C 계획 범위에 없어 의도적으로 생략 — 필요해지면 별도 요청으로 추가), `environment.yml`에
       `r-ggupset` 추가(신규 설치 완료), `configs/template/config.yml`에 `enrichment.cross_condition`
       추가(기본 `enabled: false`, 예시 groups/flips/exclusives 주석), §3C 표의 5개 프로젝트 config에
-      실제 `cross_condition` 섹션 작성 완료(`2025-ljh-hiy-mouse`/`2026-ljh-hiy-human-atac`: acute/chronic
+      실제 `cross_condition` 섹션 작성 완료(`2025-ljh-hiy-mouse`/`2025-09-hiy-human-atac`: acute/chronic
       groups+flips+exclusives, `2026-ben-mouse`: early/late groups+flips+exclusives, `2026-pym-mouse`/
       `2026-06-jjh-mouse-atac`: groups 없이 공통 term만). 실데이터 검증 3건 모두 통과:
-      `2026-ben-mouse-atac`(groups+flip+exclusive+mixed 전체 경로, 14시트 Excel, rrvgo 재적용까지 정상),
-      `2026-pym-mouse-atac`(유의 term 0개 — "No Results" placeholder 경로 검증),
+      `2026-04-ben-mouse-atac`(groups+flip+exclusive+mixed 전체 경로, 14시트 Excel, rrvgo 재적용까지 정상),
+      `2026-04-pym-mouse-atac`(유의 term 0개 — "No Results" placeholder 경로 검증),
       `2026-06-jjh-mouse-atac`(groups 없음이지만 실제 공통 term 존재 — "No groups configured" 로그 후
       common/rrvgo/시각화 정상 진행, 10시트 Excel). 알려진 엣지 케이스 1건 발견: `mixed_late`처럼 후보
       term이 매우 많을 때(예: 1766개) heatmap PNG 높이가 cairo 최대 surface 크기(약 32767px)를 넘으면
@@ -443,7 +443,7 @@ rule run_cross_condition_comparison:
       기존에 `run_go_for_group()`이 `as.data.frame(res)`를 반환해 S4 enrichResult 정보가
       소실되던 걸 `res`(S4 객체) 반환으로 바꿔 term_cluster/rrvgo가 필요한 `@result` 클로닝을
       할 수 있게 함(CSV 저장 시점에 `as.data.frame()` 적용으로 이동, 동작 결과는 동일).
-      `2026-ben-mouse-atac`으로 10/10b/10d + 09/09b/09d 전체 실행 검증: timecourse 2개 cluster
+      `2026-04-ben-mouse-atac`으로 10/10b/10d + 09/09b/09d 전체 실행 검증: timecourse 2개 cluster
       모두 term_cluster(1247/964 유의 term → 910/696 클러스터)+rrvgo(111/95 parent groups)
       정상 생성, `final_go_clustered_results.xlsx`(2시트·452클러스터)/`final_go_rrvgo_clustered_results.xlsx`
       (2시트·185클러스터) 정상 저장; multi_comparison 9개 overlap 그룹 전부 term_cluster/rrvgo
@@ -454,22 +454,22 @@ rule run_cross_condition_comparison:
       (모든 pair의 `.enrichment_done.flag` 의존, pair 단위 아님), §3D용 timecourse/overlap
       전용 4개 rule(`generate_clustered_go_table_timecourse`/`_rrvgo_`, `_overlap`/`_rrvgo_`)
       추가, `rule all`과 `upload_to_gdrive`(공유 산출물 업로드 전 모두 기다려야 하는 기존 관행)
-      양쪽에 조건부 포함. `snakemake --cores 1 -n` dry-run 2건으로 검증: `2026-ben-mouse-atac`
+      양쪽에 조건부 포함. `snakemake --cores 1 -n` dry-run 2건으로 검증: `2026-04-ben-mouse-atac`
       (term_cluster/rrvgo/cross_condition/timecourse/overlap 전부 활성 — 이미 이번 세션에서
       수동 생성해둔 산출물은 최신으로 인식해 재실행 대상에서 제외되고, 아직 없는 4개 pair의
-      `final_go_clustered_results.xlsx`만 정확히 스케줄됨), `2026-08-kty-atac`(조건 1개 —
+      `final_go_clustered_results.xlsx`만 정확히 스케줄됨), `2026-08-kty-human-atac`(조건 1개 —
       `run_cross_condition_comparison`이 job 목록에서 완전히 빠짐, term_cluster/rrvgo만 스케줄).
-- [x] **Phase 6 (완료, 2026-08-26)**: 기존 완료 프로젝트 6개(config 있는 전부 — `2025-ljh-hiy-mouse-atac`,
-      `2026-06-jjh-mouse-atac`, `2026-08-kty-atac`, `2026-ben-mouse-atac`, `2026-ljh-hiy-human-atac`,
-      `2026-pym-mouse-atac`) 백필 완료. `output/2026-pym-mouse-atac-fc1`은 대응하는 config 파일이
+- [x] **Phase 6 (완료, 2026-08-26)**: 기존 완료 프로젝트 6개(config 있는 전부 — `2025-12-hiy-mouse-atac`,
+      `2026-06-jjh-mouse-atac`, `2026-08-kty-human-atac`, `2026-04-ben-mouse-atac`, `2025-09-hiy-human-atac`,
+      `2026-04-pym-mouse-atac`) 백필 완료. `output/2026-04-pym-mouse-atac-fc1`은 대응하는 config 파일이
       없어 범위 제외. Snakemake `--forcerun peak_annotation_go [multi_comparison_overlap]
       [timecourse_analysis]`로 명시적 파일 타겟만 지정해서 실행(`upload_to_gdrive`는 모든 config가
       `run_upload: true`라 기본 `all` 타겟을 쓰면 자동으로 Google Drive에 재업로드되므로 의도적으로
       제외 — 업로드는 사용자 확인 후 별도 진행 예정). term_cluster/rrvgo는 모든 프로젝트,
-      cross_condition은 `2026-08-kty-atac`(조건 1개) 제외 나머지 5개, Phase 0에서 보류했던
+      cross_condition은 `2026-08-kty-human-atac`(조건 1개) 제외 나머지 5개, Phase 0에서 보류했던
       `final_go_result.xlsx`/`summary_report.html` 유의성 필터 버그 수정도 이 백필로 함께 적용됨
       (peak_annotation_go 재실행이 `.enrichment_done.flag`를 갱신해 자연히 cascade됨).
-      **실행 중 발견한 문제**: `2025-ljh-hiy-mouse-atac`/`2026-ljh-hiy-human-atac`의
+      **실행 중 발견한 문제**: `2025-12-hiy-mouse-atac`/`2025-09-hiy-human-atac`의
       `output/.../pairwise/`에 현재 config의 `pairwise_comparisons`에 없는 leftover 디렉토리
       (`Chronic_100uM_vs_Control`, `Chronic_200uM_vs_Control` — metadata에 실제로 없는 조건,
       예전 네이밍 방식의 잔재)가 남아 있었음. 최초 백필 스크립트가 `ls pairwise/`로 pair 목록을

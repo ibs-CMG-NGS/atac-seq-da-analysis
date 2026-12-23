@@ -3,7 +3,7 @@
 #
 # go_cross_comparison_bundle_contract.md가 요청한 Mouse-ATAC 산출물을 준비한다.
 # 13_run_cross_condition_comparison.R이 이미 만들어둔
-# output/2025-ljh-hiy-mouse-atac/cross_condition/cross_condition_plot_data_{BP,KEGG}.csv
+# output/2025-12-hiy-mouse-atac/cross_condition/cross_condition_plot_data_{BP,KEGG}.csv
 # 를 재사용 — 새로 계산하지 않는다(계약서가 우려한 "Acute_3D/Chronic_24H GO 없음"은
 # 실제로는 없는 문제: 두 조건 다 GO/KEGG enrichment는 이미 실행됐고 유의 term이 0개로
 # 나온 것뿐 — go_enrichment_total_BP.csv가 헤더만 있음으로 확인함).
@@ -17,8 +17,8 @@
 
 suppressPackageStartupMessages(library(dplyr))
 
-src_dir <- "output/2025-ljh-hiy-mouse-atac/cross_condition"
-dest_root <- "raw_data/2025-ljh-hiy-mouse-atac/go-cross-comparison"
+src_dir <- "output/2025-12-hiy-mouse-atac/cross_condition"
+dest_root <- "raw_data/2025-12-hiy-mouse-atac/go-cross-comparison"
 
 condition_map <- c(
   "Acute_1D_vs_Control" = "D1_vs_Control",

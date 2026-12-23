@@ -21,7 +21,7 @@
 # 대체하고 나머지 패널은 정상 출력한다(전체 스크립트가 중단되지 않음).
 #
 # 사용법: Rscript 24_compose_da_pair_figure.R <config_path> <pair_name> [output_dir]
-#   예) Rscript 24_compose_da_pair_figure.R configs/config_2025-ljh-hiy-mouse.yaml \
+#   예) Rscript 24_compose_da_pair_figure.R configs/config_2025-12-hiy-mouse-atac.yaml \
 #         Acute_1D_vs_Control
 #       (output_dir 생략 시 해당 pair의 pairwise 디렉토리에 저장)
 

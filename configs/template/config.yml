@@ -407,3 +407,17 @@ upload:
   run_upload: true           # true로 설정하면 파이프라인 종료 후 output_dir 전체를 rclone으로 업로드
   remote: "gd_pargilbong:"   # rclone remote 이름 (사전에 `rclone config`로 등록 필요)
   dest_folder: "CMG_folder/02_Data/03_ATAC-SEQ"  # remote 내 업로드 대상 폴더
+
+# -------------------------
+# cmg-data-catalog (Justin Lab Dataset Collection)
+# -------------------------
+# project/experiment/organism 등 메타정보는 cmg-data-catalog의 project.yaml이 기준이다.
+# 이 config를 고쳐도 반영되지 않는다 — 카탈로그 쪽을 고쳐야 한다(NGS core 관리).
+collection:
+  # 카탈로그 ID = SeqViewer project_name. 기본값: output_dir 폴더명
+  project_id: null
+  # true: 실행이 끝나면 카탈로그에 이 실행을 기록한다 (없으면 project.yaml 초안 생성,
+  # 있으면 runs·design·samples·config 사본만 갱신). 카탈로그 커밋과 컬렉션 공개는
+  # NGS core가 따로 한다.
+  update: false
+  catalog_repo: "/home/ngs/ngs-pipeline/cmg-data-catalog"

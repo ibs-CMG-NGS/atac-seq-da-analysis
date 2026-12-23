@@ -32,6 +32,10 @@ RUN_BIGWIG     = config.get("bigwig",       {}).get("collect",        False)
 RUN_UPLOAD     = config.get("upload",       {}).get("run_upload",     False)
 RUN_IGV_BUNDLE = config.get("igv_bundle",   {}).get("run_bundle",     False)
 
+# cmg-data-catalog 연동 (RNA-Seq_DE_GO_analysis Snakefile과 동일 패턴)
+COLLECTION   = config.get("collection") or {}
+CATALOG_REPO = COLLECTION.get("catalog_repo") or "/home/ngs/ngs-pipeline/cmg-data-catalog"
+
 # GO term_cluster / rrvgo / cross_condition (docs/plan_go_term_clustering.md)
 TERM_CLUSTER_ENABLED    = config.get("enrichment", {}).get("term_cluster",    {}).get("enabled", True)
 RRVGO_ENABLED           = config.get("enrichment", {}).get("rrvgo",           {}).get("enabled", True)
@@ -138,6 +142,9 @@ rule all:
         # Google Drive upload (optional)
         expand("{out}/.gdrive_upload_done.flag", out=OUT)
             if RUN_UPLOAD else [],
+        # cmg-data-catalog에 실행 기록 (collection.update: true 시)
+        expand("{out}/seqviewer/.collection_registered.flag", out=OUT)
+            if (RUN_SEQVIEWER and COLLECTION.get("update", False)) else [],
 
 
 # ──────────────────────────────────────────────
@@ -701,6 +708,11 @@ rule export_seqviewer:
     input:
         xlsx    = "{out}/pairwise/{pair}/final_da_result.xlsx",
         enr_flag= "{out}/pairwise/{pair}/.enrichment_done.flag",
+        # 06은 아래 결과를 "있으면" 내보낸다: 기다리지 않으면 새 output_dir에서 조용히 빠진다
+        chromvar = "{out}/chromvar/.chromvar_done.flag" if RUN_CHROMVAR else [],
+        motif    = "{out}/pairwise/{pair}/.motif_done.flag" if RUN_MOTIF else [],
+        ame      = "{out}/pairwise/{pair}/.motif_ame_done.flag" if RUN_AME else [],
+        tobias   = "{out}/tobias/{pair}/.tobias_done.flag" if RUN_TOBIAS else [],
     output:
         flag = touch("{out}/pairwise/{pair}/.seqviewer_export_done.flag"),
     params:
@@ -773,12 +785,34 @@ rule aggregate_seqviewer:
     params:
         out_dir = "{out}",
         config  = lambda wildcards: workflow.configfiles[0],
+        catalog = CATALOG_REPO,
     log:
         "{out}/logs/seqviewer_aggregate.log"
     shell:
-        "Rscript src/analysis/06b_aggregate_seqviewer.R "
-        "{params.config} {params.out_dir} "
-        "> {log} 2>&1"
+        "(Rscript src/analysis/06b_aggregate_seqviewer.R "
+        "{params.config} {params.out_dir} && "
+        "python {params.catalog}/bin/catalog stamp --manifest {output.manifest} "
+        "--pipeline-config {params.config}) > {log} 2>&1"
+
+
+# ──────────────────────────────────────────────
+# Rule 11b: 카탈로그에 실행 기록 (collection.update: true 시). 없으면 project.yaml 초안을
+# 만들고, 있으면 자동 필드(runs·design·samples·config 사본)만 갱신한다. 카탈로그 커밋과
+# 컬렉션 공개는 NGS core가 검토 후 따로 한다. (RNA-Seq_DE_GO_analysis Snakefile과 동일 패턴)
+# ──────────────────────────────────────────────
+rule register_collection_run:
+    input:
+        manifest    = "{out}/seqviewer/seqviewer_manifest.json",
+        config_file = lambda wildcards: workflow.configfiles[0],
+    output:
+        flag = touch("{out}/seqviewer/.collection_registered.flag"),
+    params:
+        catalog = CATALOG_REPO,
+    log:
+        "{out}/logs/register_collection_run.log"
+    shell:
+        "python {params.catalog}/bin/catalog register-run --pipeline atac "
+        "--config {input.config_file} > {log} 2>&1"
 
 
 # ──────────────────────────────────────────────

@@ -1,20 +1,20 @@
 # =============================================================
 # ATAC-Seq Differential Accessibility (DA) Analysis - Config
-# Project : 2026-ben-mouse-atac
+# Project : 2026-04-pym-mouse-atac
 # Species : mouse (mm10)
-# Conditions: CONTROL, 3H, 6H, 1D, 2D, 3D (n=3 replicates each)
+# Conditions: Veh (Vehicle), GABA, H2O2_1uM, H2O2_10uM (n=3 replicates each)
 # =============================================================
 
 # ── nf-core/atacseq params (methods section용) ───────────────────
-nf_params_path: "/home/ngs/ngs-pipeline/atac-seq-pipeline/params_ben.yaml"
+nf_params_path: "/home/ngs/ngs-pipeline/atac-seq-pipeline/params_pym.yaml"
 
 # -------------------------
 # Project Settings
 # -------------------------
 # ── Researcher & Project Metadata ────────────────────────────────
-researcher: ["ben"]
-primary_researcher: "ben"
-project_name: "2026-04-ben-mouse-atac"
+researcher: ["pym"]
+primary_researcher: "pym"
+project_name: "2026-04-pym-mouse-atac"
 analysis_date: "2026-04-30"
 
 species: "mouse"
@@ -22,18 +22,20 @@ species: "mouse"
 # -------------------------
 # File Paths
 # -------------------------
-# post_pipeline이 data/2026-ben-mouse-atac/(analysis_ready symlink)로 전달한 입력만 참조
+# post_pipeline이 data/2026-04-pym-mouse-atac/(analysis_ready symlink)로 전달한 입력만 참조
 # nf-core/atacseq merged_library 수준 (생물학적 replicate per sample)
-count_matrix_path: "data/2026-ben-mouse-atac/consensus/consensus_peaks.mLb.clN.featureCounts.txt"
-peak_info_path: "data/2026-ben-mouse-atac/ben_peak_info.csv"
+count_matrix_path: "data/2026-04-pym-mouse-atac/consensus/consensus_peaks.mLb.clN.featureCounts.txt"
 
 # consensus peaks BED (HOMER/motif 분석 입력)
-consensus_peaks_path: "data/2026-ben-mouse-atac/consensus/consensus_peaks.mLb.clN.bed"
+consensus_peaks_path: "data/2026-04-pym-mouse-atac/consensus/consensus_peaks.mLb.clN.bed"
+
+# peak annotation 정보 (peak_id → chromosome/start/end/gene_id)
+peak_info_path: "data/2026-04-pym-mouse-atac/pym_peak_info.csv"
 
 # 샘플 메타데이터 (sample_id 열이 featureCounts 컬럼명과 일치해야 함)
-metadata_path: "data/2026-ben-mouse-atac/ben_sample_metadata.csv"
+metadata_path: "data/2026-04-pym-mouse-atac/pym_sample_metadata.csv"
 
-output_dir: "output/2026-ben-mouse-atac"
+output_dir: "output/2026-04-pym-mouse-atac"
 
 # -------------------------
 # DA Analysis Parameters
@@ -49,17 +51,15 @@ da_analysis:
 
   group_variable: "condition"
 
-  # 각 시점 vs CONTROL (compare_group, base_group)
+  # 각 처리 vs Vehicle (compare_group, base_group)
   pairwise_comparisons:
-    - ["3H",  "CONTROL"]
-    - ["6H",  "CONTROL"]
-    - ["1D",  "CONTROL"]
-    - ["2D",  "CONTROL"]
-    - ["3D",  "CONTROL"]
+    - ["GABA",      "Veh"]
+    - ["H2O2_1uM",  "Veh"]
+    - ["H2O2_10uM", "Veh"]
 
   # 유의성 기준
   padj_cutoff: 0.05
-  log2fc_cutoff: 1.0
+  log2fc_cutoff: 0.5
 
   # Peak 필터링: n=3 replicate 실험 → 최소 2개 샘플에서 10 read 이상
   min_peak_count: 10
@@ -79,10 +79,9 @@ enrichment:
   qvalue_cutoff: 0.25
   min_gs_size: 5
   max_gs_size: 500
-  min_gene_count: 2
-  plot_top_n: 15
 
-  # Cross-Condition GO 비교 (5개 조건: 3H/6H/1D/2D/3D vs CONTROL)
+  # Cross-Condition GO 비교 (3개 조건: GABA/H2O2_1uM/H2O2_10uM vs Veh — 자연스러운 2분할
+  # 없어 groups 없이 공통 term 분석만 수행)
   cross_condition:
     enabled: true
     go_ontologies: [BP, KEGG]
@@ -91,21 +90,6 @@ enrichment:
     min_conditions_common: null
     sparsity_warn_threshold: 20
     gene_overlap_jaccard_warn: 0.3
-    groups:
-      early: [3H_vs_CONTROL, 6H_vs_CONTROL]
-      late: [1D_vs_CONTROL, 2D_vs_CONTROL, 3D_vs_CONTROL]
-    flips:
-      - [early, late, UP]
-      - [early, late, DOWN]
-    exclusives:
-      - label: early_only_up
-        target: [3H_vs_CONTROL, 6H_vs_CONTROL]
-        absent: [1D_vs_CONTROL, 2D_vs_CONTROL, 3D_vs_CONTROL]
-        direction: UP
-      - label: late_only_up
-        target: [1D_vs_CONTROL, 2D_vs_CONTROL, 3D_vs_CONTROL]
-        absent: [3H_vs_CONTROL, 6H_vs_CONTROL]
-        direction: UP
     visualization:
       enabled: true
       dotplot_max_terms: 60
@@ -115,6 +99,8 @@ enrichment:
       enabled: true
       method: null
       threshold: null
+  min_gene_count: 2
+  plot_top_n: 15
 
 # -------------------------
 # Motif Analysis (HOMER)
@@ -202,6 +188,12 @@ export:
   export_to_excel: true
 
 # -------------------------
+# CMG-SeqViewer Export
+# -------------------------
+seqviewer:
+  run_export: true
+
+# -------------------------
 # Peak Overlap Analysis (optional)
 # -------------------------
 peak_overlap:
@@ -209,15 +201,14 @@ peak_overlap:
   min_peaks_for_go: 20
   go_ontology: "BP"
   venn_subsets:
-    - ["3H_vs_CONTROL", "6H_vs_CONTROL", "1D_vs_CONTROL"]
-    - ["1D_vs_CONTROL", "2D_vs_CONTROL", "3D_vs_CONTROL"]
+    - ["GABA_vs_Veh", "H2O2_1uM_vs_Veh", "H2O2_10uM_vs_Veh"]
 
   # degPatterns 기반 co-accessibility module (docs/plan_masigpro_degpatterns_upgrade.md §3C)
-  # ATAC은 peak 수가 유전자 수보다 훨씬 많아 padj_cutoff를 RNA-seq보다 보수적으로 시작
   coaccessibility_modules:
     enabled: true
     padj_cutoff: 1.0e-6
     min_peaks: 10
+    max_peaks: 5000
     min_cluster_size: 5
     include_groups: null
 
@@ -225,29 +216,13 @@ peak_overlap:
 # Time-course Analysis (optional, time-series designs only)
 # -------------------------
 timecourse:
-  run_timecourse: true
-  time_order: ["CONTROL", "3H", "6H", "1D", "2D", "3D"]
-  time_hours:  [0, 3, 6, 24, 48, 72]
-  n_clusters: null
-  cluster_method: "kmeans"
-  go_ontology: "BP"
-  min_peaks_for_go: 50
-
-  # maSigPro 시계열 회귀 (K-means 경로와 병행, docs/plan_masigpro_degpatterns_upgrade.md §3B)
-  masigpro:
-    enabled: true
-    time_variable: "time_h"
-    series_variable: null
-    degree: "auto"
-    q_value: 0.05
-    rsq_cutoff: 0.6
-    pattern_k: 6
+  run_timecourse: false
 
 # ── BigWig collection ─────────────────────────────────────────────
 bigwig:
   collect:              true
-  merged_replicate_dir: "data/2026-ben-mouse-atac/bigwig/merged_replicate"
-  merged_library_dir:   "data/2026-ben-mouse-atac/bigwig/merged_library"
+  merged_replicate_dir: ""
+  merged_library_dir:   "data/2026-04-pym-mouse-atac/bigwig/merged_library"
 
 # -------------------------
 # IGV Bundle (optional)
