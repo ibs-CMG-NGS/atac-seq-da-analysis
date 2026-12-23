@@ -23,6 +23,7 @@ suppressPackageStartupMessages({
 
 source("src/utils/motif_export.R")   # collect_motif_results()
 source("src/utils/tobias_export.R")  # read_bindetect()
+source("src/utils/gene_symbols.R")   # entrez_to_symbols()
 
 # ─────────────────────────────────────────────────────────────
 # 1. 인자 파싱
@@ -233,48 +234,34 @@ cat(sprintf("DA parquet saved: %s (%d peaks, %d significant)\n",
 # ─────────────────────────────────────────────────────────────
 go_entries <- list()
 
-go_xlsx <- file.path(pair_output_dir, "final_go_result.xlsx")
-if (file.exists(go_xlsx)) {
-  sheets <- tryCatch(getSheetNames(go_xlsx), error = function(e) character(0))
-  # 결과 시트만 읽는다: GO "{UP|DOWN|TOTAL}_{BP|CC|MF}", KEGG "KEGG_{UP|DOWN|TOTAL}".
-  # No_Results(유의 term 없음 placeholder)와 Analysis_Info(분석 설정 요약표)는 결과가 아니다.
-  # 예전에는 Analysis_Info가 GO 표에 섞여 들어가, term이 0개인 비교도 17행짜리 GO 데이터셋이 됐다.
-  data_sheets <- sheets[grepl("^(UP|DOWN|TOTAL)_(BP|CC|MF)$|^KEGG_(UP|DOWN|TOTAL)$", sheets)]
+# RNA-seq와 같은 내용: 검정한 term 전체(cutoff 없음), gene_set은 UP/DOWN/TOTAL, 유전자는 symbol.
+{
+  sources <- expand.grid(ontology = c("BP", "CC", "MF", "KEGG"), gene_set = c("up", "down", "total"),
+                         stringsAsFactors = FALSE)
+  all_go <- lapply(seq_len(nrow(sources)), function(k) {
+    ont <- sources$ontology[k]
+    gs  <- sources$gene_set[k]
+    csv <- if (ont == "KEGG") sprintf("kegg_enrichment_%s.csv", gs) else sprintf("go_enrichment_%s_%s.csv", gs, ont)
+    csv <- file.path(pair_output_dir, csv)
+    # 결과가 없으면 03이 열 없는 빈 CSV를 쓴다
+    df  <- if (file.exists(csv)) tryCatch(read.csv(csv), error = function(e) NULL) else NULL
+    if (is.null(df) || nrow(df) == 0 || !"ID" %in% colnames(df)) return(NULL)
+    if (ont == "KEGG") df$geneID <- entrez_to_symbols(df$geneID, config$databases[[organism]]$organism_db)
 
-  all_go <- lapply(data_sheets, function(sh) {
-    df <- tryCatch(
-      read.xlsx(go_xlsx, sheet = sh, check.names = FALSE),
-      error = function(e) NULL
+    # clusterProfiler 원본 컬럼 → SeqViewer 표준 컬럼명 (RNA-seq GO_KEGG parquet과 같은 열)
+    df %>% transmute(
+      gene_set     = toupper(gs),
+      ontology     = ont,
+      term_id      = ID,
+      description  = Description,
+      gene_ratio   = GeneRatio,
+      bg_ratio     = BgRatio,
+      pvalue       = pvalue,
+      fdr          = p.adjust,
+      qvalue       = qvalue,
+      gene_count   = as.numeric(Count),
+      gene_symbols = geneID
     )
-    if (is.null(df) || nrow(df) == 0) return(NULL)
-
-    # 시트명에서 gene_set / ontology 추출
-    # GO 시트명: "{UP|DOWN|TOTAL}_{BP|CC|MF}", KEGG 시트명: "KEGG_{UP|DOWN|TOTAL}"
-    # (06_generate_da_table.R의 sheet_name 규칙과 동일)
-    if (grepl("^KEGG_", sh)) {
-      gene_set <- tolower(sub("^KEGG_", "", sh))
-      ontology <- "KEGG"
-    } else {
-      parts    <- strsplit(sh, "_")[[1]]
-      gene_set <- tolower(parts[1])
-      ontology <- parts[2]
-    }
-
-    # clusterProfiler 원본 컬럼(ID, Description, GeneRatio, BgRatio, pvalue,
-    # p.adjust, qvalue, geneID, Count) → SeqViewer 표준 컬럼명
-    df <- df %>%
-      rename(any_of(c(
-        term_id      = "ID",
-        description  = "Description",
-        gene_ratio   = "GeneRatio",
-        bg_ratio     = "BgRatio",
-        fdr          = "p.adjust",
-        gene_count   = "Count",
-        gene_symbols = "geneID"
-      )))
-    df$gene_set <- gene_set
-    df$ontology <- ontology
-    df
   })
 
   all_go <- Filter(Negate(is.null), all_go)
@@ -311,7 +298,8 @@ if (file.exists(go_xlsx)) {
     cat(sprintf("GO+KEGG parquet saved: %s (%d terms)\n",
                 go_info$filename, nrow(go_combined)))
   } else {
-    cat("No significant GO/KEGG terms: GO+KEGG dataset not exported.\n")
+    cat("No GO/KEGG terms tested: GO+KEGG dataset not exported.\n")
+    invisible(file.remove(Sys.glob(file.path(datasets_dir, paste0(project_id, "_", make_alias_slug(paste(condition, "GO+KEGG")), ".parquet")))))
   }
 }
 

@@ -14,6 +14,7 @@ suppressPackageStartupMessages({
 })
 
 source("src/utils/load_data.R")
+source("src/utils/gene_symbols.R")
 
 `%||%` <- function(a, b) if (!is.null(a)) a else b
 
@@ -219,23 +220,28 @@ go_table_style <- c(
 )
 
 n_go_sheets <- 0L
-go_counts   <- setNames(rep(0L, length(gs_order)), gs_order)
+go_counts   <- setNames(rep(0L, length(gs_order)), gs_order)   # cutoff를 통과한 수
+go_tested   <- 0L
+
+# 시트에는 검정한 항목을 모두 담는다: 연구자가 p.adjust·qvalue로 직접 걸러 목록을 만들 수 있다.
+# config cutoff를 통과한 행은 색으로 표시한다.
+sig_rows <- function(df) which(df$p.adjust <= go_pcutoff & df$qvalue <= go_qcutoff)
+sig_colors <- function(df) {
+  rows <- sig_rows(df)
+  if (length(rows) > 0) list(list(style = sig_style, rows = rows + 1)) else NULL
+}
 
 for (gs_name in gs_order) {
   for (ont in go_ontos) {
     csv_file <- file.path(output_dir, sprintf("go_enrichment_%s_%s.csv", gs_name, ont))
     df <- safe_read_csv(csv_file)
     if (is.null(df)) next
-    # 03_peak_annotation_go.R가 raw(cutoff 미적용) 전체 term을 저장하므로 여기서 보고용 cutoff 적용
-    if (all(c("p.adjust", "qvalue") %in% colnames(df))) {
-      df <- df %>% filter(p.adjust <= go_pcutoff, qvalue <= go_qcutoff)
-    }
-    if (nrow(df) == 0) next
 
     sheet_name <- sprintf("%s_%s", gs_labels[gs_name], ont)
-    write_sheet(wb_go, sheet_name, df, table_style = go_table_style[gs_name])
-    message(sprintf("Sheet '%s': %d terms", sheet_name, nrow(df)))
-    go_counts[[gs_name]] <- go_counts[[gs_name]] + nrow(df)
+    write_sheet(wb_go, sheet_name, df, table_style = go_table_style[gs_name], row_colors = sig_colors(df))
+    message(sprintf("Sheet '%s': %d terms (%d significant)", sheet_name, nrow(df), length(sig_rows(df))))
+    go_counts[[gs_name]] <- go_counts[[gs_name]] + length(sig_rows(df))
+    go_tested <- go_tested + nrow(df)
     n_go_sheets <- n_go_sheets + 1L
   }
 }
@@ -248,20 +254,19 @@ kegg_table_style <- c(
 )
 
 kegg_counts <- setNames(rep(0L, length(gs_order)), gs_order)
+kegg_tested <- 0L
 
 for (gs_name in gs_order) {
   csv_file <- file.path(output_dir, sprintf("kegg_enrichment_%s.csv", gs_name))
   df <- safe_read_csv(csv_file)
   if (is.null(df)) next
-  if (all(c("p.adjust", "qvalue") %in% colnames(df))) {
-    df <- df %>% filter(p.adjust <= go_pcutoff, qvalue <= go_qcutoff)
-  }
-  if (nrow(df) == 0) next
+  df$geneID <- entrez_to_symbols(df$geneID, organism_db)
 
   sheet_name <- sprintf("KEGG_%s", gs_labels[gs_name])
-  write_sheet(wb_go, sheet_name, df, table_style = kegg_table_style[gs_name])
-  message(sprintf("Sheet '%s': %d pathways", sheet_name, nrow(df)))
-  kegg_counts[[gs_name]] <- kegg_counts[[gs_name]] + nrow(df)
+  write_sheet(wb_go, sheet_name, df, table_style = kegg_table_style[gs_name], row_colors = sig_colors(df))
+  message(sprintf("Sheet '%s': %d pathways (%d significant)", sheet_name, nrow(df), length(sig_rows(df))))
+  kegg_counts[[gs_name]] <- kegg_counts[[gs_name]] + length(sig_rows(df))
+  kegg_tested <- kegg_tested + nrow(df)
   n_go_sheets <- n_go_sheets + 1L
 }
 
@@ -279,10 +284,12 @@ analysis_info <- data.frame(
     "P-value Cutoff (padj)", "Log2FC Cutoff",
     "GO P-value Cutoff", "GO Q-value Cutoff",
     "Species", "Organism Database",
-    "Total GO Terms Found", "UP-regulated GO Terms",
-    "DOWN-regulated GO Terms", "TOTAL GO Terms",
-    "Total KEGG Pathways Found", "UP-regulated KEGG Pathways",
-    "DOWN-regulated KEGG Pathways", "TOTAL KEGG Pathways"
+    "Rows in the GO/KEGG sheets", "GO Terms Tested (all sheets)",
+    "Significant GO Terms (all sheets)", "Significant GO Terms: UP",
+    "Significant GO Terms: DOWN", "Significant GO Terms: TOTAL",
+    "KEGG Pathways Tested (all sheets)",
+    "Significant KEGG Pathways (all sheets)", "Significant KEGG Pathways: UP",
+    "Significant KEGG Pathways: DOWN", "Significant KEGG Pathways: TOTAL"
   ),
   Value = c(
     comparison_label,
@@ -294,7 +301,9 @@ analysis_info <- data.frame(
     go_qcutoff,
     species,
     organism_db,
+    "All tested terms. Shaded rows pass the GO cutoffs above.", go_tested,
     sum(go_counts), go_counts[["up"]], go_counts[["down"]], go_counts[["total"]],
+    kegg_tested,
     sum(kegg_counts), kegg_counts[["up"]], kegg_counts[["down"]], kegg_counts[["total"]]
   ),
   stringsAsFactors = FALSE
