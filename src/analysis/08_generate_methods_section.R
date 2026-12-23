@@ -145,7 +145,9 @@ if (!is.null(cfg$metadata_path) && file.exists(cfg$metadata_path)) {
     meta <- read.csv(cfg$metadata_path, row.names = 1)
     if (group_var %in% colnames(meta))
       conditions <- split(rownames(meta), meta[[group_var]])
-    if (is.na(n_samples)) n_samples <- nrow(meta)
+    # count_matrix_path(원본 featureCounts)에는 metadata에서 제외된 샘플(QC 탈락 등)의
+    # BAM 컬럼이 남아있을 수 있으므로, 실제 분석 대상 샘플 수는 metadata가 기준이다.
+    n_samples <- nrow(meta)
     cat(sprintf("[INFO] Conditions: %s\n", paste(names(conditions), collapse = ", ")))
   }, error = function(e) cat(paste0("[WARN] metadata: ", e$message, "\n")))
 }
@@ -376,7 +378,7 @@ p(paste0(
   "Raw featureCounts read counts per consensus peak were used as input. ",
   "Library size normalization used the median-of-ratios method. ",
   "Peak-wise dispersion estimates were empirically Bayes-shrunk toward a fitted trend. ",
-  "Log2 fold changes (accessibility in treatment vs. control) were shrunk using the **ashr** estimator ",
+  "Log2 fold changes (accessibility in treatment vs. control) were shrunk using the **apeglm** estimator ",
   "to reduce noise for low-count peaks. ",
   "Statistical significance was assessed using the Wald test."
 ))
@@ -396,7 +398,7 @@ md_table(
     list("Group variable",             group_var,    "Metadata column for grouping"),
     list("Pre-filter (min counts)",    min_count,    "Minimum reads per peak"),
     list("Pre-filter (min samples)",   min_sample_n, "Minimum samples passing count threshold"),
-    list("LFC shrinkage",              "ashr",       "Log2FC shrinkage estimator")
+    list("LFC shrinkage",              "apeglm",     "Log2FC shrinkage estimator")
   )
 )
 p("**Significance cutoffs:**")
