@@ -47,6 +47,6 @@ configs/*
 data/*
 !data/.gitkeep
 !data/raw/
-projects_config.yaml
+/projects_config.yaml
 docs/requests/
 src/requests/
