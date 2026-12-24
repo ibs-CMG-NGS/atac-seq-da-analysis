@@ -109,7 +109,9 @@ res_shrunk <- tryCatch({
   res
 })
 
+# log2FoldChange/lfcSE는 shrink한 값, *_mle는 shrink 전 추정값과 그 표준오차 (메타분석의 1/SE^2 가중용)
 res_df <- as.data.frame(res_shrunk) %>%
+  mutate(log2fc_mle = res$log2FoldChange, lfcse_mle = res$lfcSE) %>%
   rownames_to_column("peak_id") %>%
   arrange(padj)
 

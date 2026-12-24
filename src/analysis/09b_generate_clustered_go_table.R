@@ -57,6 +57,7 @@ relabel_clusters <- function(cluster_vec, start_counter) {
   list(ids = unname(new_id), next_counter = start_counter + length(multi_ids))
 }
 
+source("src/utils/excel.R")   # group_sheet_name()
 wb <- createWorkbook()
 header_style <- createStyle(fontSize = 11, fontName = "Arial", textDecoration = "bold",
                              halign = "center", valign = "center", fgFill = "#4472C4",
@@ -99,7 +100,7 @@ for (f in files) {
   )
   d_out <- d_out[order(d_out$cluster_id == "Singleton", d_out$cluster_id, d_out$`Adjusted P-value`), ]
 
-  sheet_name <- substr(sprintf("%s_%s", label, go_ontology), 1, 31)
+  sheet_name <- group_sheet_name(label, go_ontology, config$da_analysis$pairwise_comparisons, names(sheet_summary))
   addWorksheet(wb, sheet_name)
   writeData(wb, sheet_name, d_out, headerStyle = header_style)
   addStyle(wb, sheet_name, header_style, rows = 1, cols = 1:ncol(d_out), gridExpand = TRUE)

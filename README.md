@@ -36,7 +36,7 @@ nf-core/atacseq 출력
 06_generate_da_table.R    Excel 통합 요약 (Analysis_Info 탭: cutoff/날짜/GO·KEGG 개수 메타데이터)
 
 [전체 샘플 공통 — 선택 분석]
-07_chromvar_analysis.R    chromVAR TF activity (전체 샘플 1회 계산 + 비교군별 Wilcoxon)
+07_chromvar_analysis.R    chromVAR TF activity (전체 샘플 1회 계산 + 비교군별 limma 검정)
                           [선택: run_chromvar]
 09_peak_overlap.R         Multi-comparison DA peak overlap: UpSet + Venn + GO
                           [선택: run_overlap]
@@ -226,7 +226,7 @@ snakemake output/pairwise/100uM_vs_CONTROL/final_da_results.csv \
 - **출력**:
   - `tf_variability.csv` — 전체 모티프 variability 점수 (전체 샘플 기준)
   - `tf_deviation_heatmap.png` — 상위 TF × 전체 샘플 z-score heatmap
-  - `differential_tf/{pair}_diff_tf.csv` — 비교군 별 Wilcoxon 검정 결과 (delta z-score, padj)
+  - `differential_tf/{pair}_diff_tf.csv` — 비교군 별 limma 검정 결과 (delta z-score, padj)
   - `differential_tf/{pair}_diff_tf_plot.png` — 상위 differential TF barplot
 
 ### Peak Overlap (Multi-comparison)

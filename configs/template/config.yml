@@ -325,6 +325,8 @@ igv_bundle:
 # -------------------------
 export:
   export_to_excel: true
+  fig_atlas_bundle:          # FigRism 그림 번들 (output_dir/fig_bundles)
+    enabled: true
 
 # -------------------------
 # CMG-SeqViewer Export

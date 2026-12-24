@@ -478,10 +478,10 @@ if (isTRUE(run_chromvar)) {
   p(paste0(
     "Transcription factor (TF) activity was inferred across samples using **chromVAR** (v", chromvar_ver,
     ") [Schep 2017] with **motifmatchr** (v", motifmatchr_v, ") for motif-to-peak mapping. ",
-    "TF motif positions were obtained from the **JASPAR 2022** database (vertebrates, non-redundant set). ",
+    "TF motif positions were obtained from the **JASPAR 2020** database (vertebrates, non-redundant set). ",
     "The **", bsgenome, "** reference genome sequence was used for GC-bias correction. ",
     "Per-sample TF deviation scores (z-scores) were computed and used to identify ",
-    "differentially active TFs between conditions using the Wilcoxon rank-sum test."
+    "differentially active TFs between conditions using a limma moderated t-test (lmFit and eBayes) on the deviation z-scores, with Benjamini-Hochberg correction."
   ))
   blank()
 }

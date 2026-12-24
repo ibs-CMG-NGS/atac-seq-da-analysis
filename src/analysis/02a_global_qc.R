@@ -18,6 +18,7 @@ suppressPackageStartupMessages({
 })
 
 source("src/utils/load_data.R")
+source("src/utils/seqviewer_extra.R")
 
 `%||%` <- function(a, b) if (!is.null(a)) a else b
 
@@ -51,6 +52,18 @@ dds <- DESeqDataSetFromMatrix(
 dds <- estimateSizeFactors(dds)
 vst_mat <- tryCatch(assay(vst(dds, blind = TRUE)),
                     error = function(e) assay(normTransform(dds)))
+
+if (config$seqviewer$run_export %||% TRUE) {
+  sv_export_extra(
+    data.frame(peak_id = rownames(vst_mat), vst_mat, check.names = FALSE, row.names = NULL),
+    "atac_norm",
+    list(alias = "Normalized accessibility, VST (all samples)", dataset_type = "sample_matrix",
+         matrix_kind = "atac_norm", normalization = "vst",
+         experiment_condition = paste(unique(metadata[colnames(vst_mat), group_var]), collapse = " / "),
+         samples = as.list(colnames(vst_mat)), notes = "DESeq2 vst, all samples, log2 scale",
+         tags = list("ATAC", "VST")),
+    config)
+}
 
 # Top variable peaks for PCA / heatmap
 top_n   <- config$qc_plots$top_peaks_n %||% 500

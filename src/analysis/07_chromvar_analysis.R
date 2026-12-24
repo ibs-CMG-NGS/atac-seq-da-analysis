@@ -23,11 +23,11 @@ suppressPackageStartupMessages({
   library(pheatmap)
   library(RColorBrewer)
   library(openxlsx)
-  library(arrow)
-  library(jsonlite)
 })
 
 source("src/utils/load_data.R")
+source("src/utils/seqviewer_extra.R")
+source("src/utils/tf_deviation_test.R")
 
 `%||%` <- function(a, b) if (!is.null(a)) a else b
 
@@ -133,6 +133,7 @@ motif_ix <- matchMotifs(motifs, se, genome = bsgenome)
 
 # ── Background peaks ───────────────────────────────────────────
 message("Background peaks 계산 중...")
+set.seed(chromvar_cfg$seed %||% 1)   # 배경 peak 추출이 무작위라 다시 돌려도 같은 값이 나오게 한다
 bg <- getBackgroundPeaks(se, niterations = 200)
 
 # ── Compute deviations (전체 샘플, 1회) ───────────────────────
@@ -141,34 +142,42 @@ dev   <- computeDeviations(object = se, annotations = motif_ix,
                            background_peaks = bg)
 z_mat <- deviationScores(dev)   # motifs × all samples
 
-# ── 시료별 deviation 행렬 → SeqViewer sample_matrix ───────────
-# 앱이 아직 반입하지 않는 유형이라 catalog stamp가 unsupported_datasets[]로 옮긴다.
+# ── SeqViewer: 시료별 deviation 행렬, peak별 motif 자리 ────────
 if (config$seqviewer$run_export %||% TRUE) {
-  sv_dir     <- file.path(config$output_dir, "seqviewer")
-  project_id <- config$collection$project_id %||% config$project_name %||%
-                basename(sub("/+$", "", config$output_dir))
-  dev_file   <- paste0(project_id, "_chromvar_dev.parquet")
-  for (d in c("datasets", "staging")) dir.create(file.path(sv_dir, d), recursive = TRUE, showWarnings = FALSE)
+  tf_names   <- setNames(name(motifs), ID(motifs))
+  conditions <- paste(unique(metadata[colnames(z_mat), group_var]), collapse = " / ")
+  motif_note <- sprintf("JASPAR2020 %s vertebrates", jaspar_collection)
 
-  tf_names <- setNames(name(motifs), ID(motifs))
-  dev_df   <- data.frame(motif_id = rownames(z_mat), tf = unname(tf_names[rownames(z_mat)]),
-                         z_mat, check.names = FALSE, row.names = NULL)
-  write_parquet(dev_df, file.path(sv_dir, "datasets", dev_file))
-  write_json(list(list(
-    alias                = "chromVAR deviation z-scores (all samples)",
-    original_filename    = dev_file,
-    dataset_type         = "sample_matrix",
-    matrix_kind          = "chromvar_dev",
-    assay_type           = "atac-seq",
-    experiment_condition = paste(unique(metadata[colnames(z_mat), group_var]), collapse = " / "),
-    samples              = as.list(colnames(z_mat)),
-    row_count            = nrow(dev_df),
-    import_date          = format(Sys.time(), "%Y-%m-%dT%H:%M:%S"),
-    file_path            = dev_file,
-    notes                = sprintf("chromVAR deviationScores, JASPAR2020 %s vertebrates", jaspar_collection),
-    tags                 = list("chromVAR", "TF", "ATAC")
-  )), file.path(sv_dir, "staging", "chromvar_dev_entries.json"), pretty = TRUE, auto_unbox = TRUE)
-  message(sprintf("chromVAR deviation 행렬 저장: %s (%d motifs x %d samples)", dev_file, nrow(z_mat), ncol(z_mat)))
+  sv_export_extra(
+    data.frame(motif_id = rownames(z_mat), tf = unname(tf_names[rownames(z_mat)]),
+               z_mat, check.names = FALSE, row.names = NULL),
+    "chromvar_dev",
+    list(alias = "chromVAR deviation z-scores (all samples)", dataset_type = "sample_matrix",
+         matrix_kind = "chromvar_dev", experiment_condition = conditions,
+         samples = as.list(colnames(z_mat)), notes = paste("chromVAR deviationScores,", motif_note),
+         tags = list("chromVAR", "TF", "ATAC")),
+    config)
+
+  # 위 motif_ix와 같은 매칭을 점수와 함께 다시 구한다 (chromVAR 입력은 건드리지 않는다)
+  scored <- matchMotifs(motifs, se, genome = bsgenome, out = "scores")
+  hits   <- as(motifMatches(scored), "TsparseMatrix")
+  hits   <- cbind(hits@i + 1L, hits@j + 1L)
+  sites  <- data.frame(
+    peak_id   = peak_info$Geneid[hits[, 1]],
+    motif_id  = ID(motifs)[hits[, 2]],
+    tf        = unname(tf_names[ID(motifs)[hits[, 2]]]),
+    evidence  = "motif_match",
+    condition = NA_character_,
+    score     = round(as.numeric(motifScores(scored)[hits]), 2)
+  ) %>% arrange(motif_id, peak_id)
+  sv_export_extra(
+    arrow_table(sites, schema = schema(peak_id = string(), motif_id = string(), tf = string(),
+                                       evidence = string(), condition = string(), score = float32())),
+    "peak_motif_match",
+    list(alias = "TF motif sites per peak", dataset_type = "peak_tf_sites", evidence = "motif_match",
+         experiment_condition = conditions, notes = paste("motifmatchr p < 5e-5,", motif_note),
+         tags = list("motif", "TF", "ATAC")),
+    config, compression = "zstd", chunk_size = 500000L)
 }
 
 # ── TF variability (전체 샘플 기준) ───────────────────────────
@@ -245,6 +254,7 @@ message("Group-mean heatmap 저장 완료")
 
 # ── Pairwise differential TF activity ─────────────────────────
 message("\n=== Pairwise Differential TF Analysis ===")
+tf_fit <- fit_tf_deviation(z_mat, metadata[colnames(z_mat), group_var, drop = TRUE])
 diff_results <- list()   # 나중에 Excel 요약에 사용
 
 for (pair in pairs) {
@@ -261,25 +271,18 @@ for (pair in pairs) {
     next
   }
 
-  diff_list <- lapply(rownames(z_mat), function(motif) {
-    g1 <- z_mat[motif, compare_idx]
-    g2 <- z_mat[motif, base_idx]
-    wt <- tryCatch(
-      wilcox.test(g1, g2, exact = FALSE),
-      error = function(e) list(p.value = NA_real_)
-    )
-    data.frame(
-      motif        = motif,
-      mean_compare = mean(g1, na.rm = TRUE),
-      mean_base    = mean(g2, na.rm = TRUE),
-      delta        = mean(g1, na.rm = TRUE) - mean(g2, na.rm = TRUE),
-      p_value      = wt$p.value,
-      stringsAsFactors = FALSE
-    )
-  })
-  diff_df      <- bind_rows(diff_list)
+  g1 <- z_mat[, compare_idx, drop = FALSE]
+  g2 <- z_mat[, base_idx,    drop = FALSE]
+  diff_df <- data.frame(
+    motif        = rownames(z_mat),
+    mean_compare = rowMeans(g1, na.rm = TRUE),
+    mean_base    = rowMeans(g2, na.rm = TRUE),
+    row.names    = NULL
+  )
+  diff_df$delta   <- diff_df$mean_compare - diff_df$mean_base
+  diff_df$p_value <- test_tf_deviation(tf_fit, compare_group, base_group)
   diff_df$padj <- p.adjust(diff_df$p_value, method = "BH")
-  diff_df      <- diff_df %>% arrange(padj)
+  diff_df      <- diff_df %>% arrange(padj, p_value)
 
   out_csv <- file.path(output_dir, "differential_tf", sprintf("%s_diff_tf.csv", pair_name))
   write.csv(diff_df, out_csv, row.names = FALSE)

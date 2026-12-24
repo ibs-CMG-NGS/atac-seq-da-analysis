@@ -3,42 +3,13 @@
 # ============================================================
 # 여러 프로젝트를 배치로 실행하기 위한 설정
 # 새 프로젝트 추가 시 이 파일에만 항목을 추가하면 됨
+# 사용법: 이 파일을 저장소 루트의 projects_config.yaml로 복사해 고친다 (루트 파일은 추적하지 않음)
 
 projects:
-  - name: "2025-12-hiy-mouse-atac"
-    config_file: "config_2025-12-hiy-mouse-atac.yaml"
+  - name: "my-project-atac"
+    config_file: "config_my-project-atac.yaml"
     enabled: true
-    description: "2025 LJH/HIY mouse ATAC-seq analysis"
-
-  - name: "2026-04-ben-mouse-atac"
-    config_file: "config_2026-04-ben-mouse-atac.yaml"
-    enabled: true
-    description: "2026 BEN mouse ATAC-seq analysis"
-
-  - name: "2025-09-hiy-human-atac"
-    config_file: "config_2025-09-hiy-human-atac.yaml"
-    enabled: true
-    description: "2026 LJH/HIY human ATAC-seq analysis"
-
-  - name: "2026-04-pym-mouse-atac"
-    config_file: "config_2026-04-pym-mouse-atac.yaml"
-    enabled: true
-    description: "2026 PYM mouse ATAC-seq analysis"
-
-  - name: "2026-06-jjh-mouse-atac"
-    config_file: "config_2026-06-jjh-mouse-atac.yaml"
-    enabled: true
-    description: "2026-06 JJH mouse ATAC-seq analysis"
-
-  - name: "2026-08-kty-human-atac"
-    config_file: "config_2026-08-kty-human-atac.yaml"
-    enabled: true
-    description: "2026-08 KTY human ATAC-seq analysis (Axl_ICD vs mock; Axl_ICD_REP2 excluded, low depth)"
-
-  - name: "2026-08-kty-human-atac-repro"
-    config_file: "config_2026-08-kty-human-atac-repro.yaml"
-    enabled: true
-    description: "2026-08 KTY reproducibility variant (MAPQ>=30, narrowPeak, padj<0.10/lfc>0.3) vs published methods"
+    description: "example"
 
 # ============================================================
 # Execution Settings
