@@ -40,3 +40,13 @@ Thumbs.db
 
 # ── Delivered one-off request result bundles (data, not code) ──
 raw_data/
+
+# ── 공개 저장소: 프로젝트별 설정·시료표·요청 문서·결과는 서버에만 둔다 ──
+configs/*
+!configs/template/
+data/*
+!data/.gitkeep
+!data/raw/
+projects_config.yaml
+docs/requests/
+src/requests/
