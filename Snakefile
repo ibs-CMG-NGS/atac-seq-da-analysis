@@ -31,6 +31,7 @@ RUN_TIMECOURSE = config.get("timecourse",   {}).get("run_timecourse", False)
 RUN_BIGWIG     = config.get("bigwig",       {}).get("collect",        False)
 RUN_UPLOAD     = config.get("upload",       {}).get("run_upload",     False)
 RUN_IGV_BUNDLE = config.get("igv_bundle",   {}).get("run_bundle",     False)
+RUN_FIG_BUNDLE = config.get("export", {}).get("fig_atlas_bundle", {}).get("enabled", False)
 
 # cmg-data-catalog 연동 (RNA-Seq_DE_GO_analysis Snakefile과 동일 패턴)
 COLLECTION   = config.get("collection") or {}
@@ -107,6 +108,11 @@ rule all:
         # SeqViewer export (optional)
         expand("{out}/pairwise/{pair}/.seqviewer_export_done.flag", out=OUT, pair=PAIRS)
             if RUN_SEQVIEWER else [],
+        # FigRism 그림 번들 (optional)
+        expand("{out}/pairwise/{pair}/.fig_bundle_export_done.flag", out=OUT, pair=PAIRS)
+            if RUN_FIG_BUNDLE else [],
+        expand("{out}/cross_condition/.fig_bundle_export_done.flag", out=OUT)
+            if (RUN_FIG_BUNDLE and CROSS_CONDITION_ENABLED) else [],
         # SeqViewer aggregate manifest (optional)
         expand("{out}/seqviewer/seqviewer_manifest.json", out=OUT)
             if RUN_SEQVIEWER else [],
@@ -729,6 +735,44 @@ rule export_seqviewer:
 
 
 # ──────────────────────────────────────────────
+# Rule: FigRism 그림 번들 (export.fig_atlas_bundle.enabled 시). RNA-Seq_DE_GO_analysis와 같은 번들 형식
+# ──────────────────────────────────────────────
+rule export_da_go_bundle:
+    input:
+        da       = "{out}/pairwise/{pair}/final_da_results.csv",
+        enr_flag = "{out}/pairwise/{pair}/.enrichment_done.flag",
+        # go_termcluster_*.csv, go_rrvgo_*.csv는 아래 단계가 만든다
+        clustered = "{out}/pairwise/{pair}/final_go_clustered_results.xlsx" if TERM_CLUSTER_ENABLED else [],
+        rrvgo     = "{out}/pairwise/{pair}/final_go_rrvgo_clustered_results.xlsx" if RRVGO_ENABLED else [],
+    output:
+        flag = touch("{out}/pairwise/{pair}/.fig_bundle_export_done.flag"),
+    params:
+        compare = lambda wc: wc.pair.split("_vs_")[0],
+        base    = lambda wc: wc.pair.split("_vs_")[1],
+        out_dir = "{out}/pairwise/{pair}",
+        config  = lambda wildcards: workflow.configfiles[0],
+    log:
+        "{out}/logs/{pair}_fig_bundle.log"
+    shell:
+        "Rscript src/analysis/14_export_da_go_bundle.R "
+        "{params.config} {params.compare} {params.base} {params.out_dir} > {log} 2>&1"
+
+
+rule export_cross_condition_bundle:
+    input:
+        log_summary = "{out}/cross_condition/condition_count_log.txt",
+    output:
+        flag = touch("{out}/cross_condition/.fig_bundle_export_done.flag"),
+    params:
+        out_dir = "{out}/cross_condition",
+        config  = lambda wildcards: workflow.configfiles[0],
+    log:
+        "{out}/logs/cross_condition_fig_bundle.log"
+    shell:
+        "Rscript src/analysis/15_export_cross_condition_bundle.R {params.config} {params.out_dir} > {log} 2>&1"
+
+
+# ──────────────────────────────────────────────
 # Rule 9: Global QC HTML report
 # ──────────────────────────────────────────────
 rule global_qc_report:
@@ -780,6 +824,8 @@ rule aggregate_seqviewer:
             "{{out}}/pairwise/{pair}/.seqviewer_export_done.flag",
             pair=PAIRS
         ),
+        # 전체 시료 VST 행렬(atac_norm)을 쓰는 단계
+        global_qc = "{out}/global_qc/.global_qc_done.flag",
     output:
         manifest = "{out}/seqviewer/seqviewer_manifest.json",
     params:
@@ -911,6 +957,10 @@ if RUN_UPLOAD:
                 if RUN_BIGWIG else [],
             igv_beds   = expand("{{out}}/pairwise/{pair}/sig_peaks_igv.bed", pair=PAIRS)
                 if RUN_IGV_BUNDLE else [],
+            fig_bundles = expand("{{out}}/pairwise/{pair}/.fig_bundle_export_done.flag", pair=PAIRS)
+                if RUN_FIG_BUNDLE else [],
+            fig_bundle_cc = "{out}/cross_condition/.fig_bundle_export_done.flag"
+                if (RUN_FIG_BUNDLE and CROSS_CONDITION_ENABLED) else [],
             igv_bundle = "{out}/igv_bundle/.igv_bundle_done.flag"
                 if RUN_IGV_BUNDLE else [],
             clustered_go = expand("{{out}}/pairwise/{pair}/final_go_clustered_results.xlsx", pair=PAIRS)
@@ -939,10 +989,16 @@ if RUN_UPLOAD:
             remote      = lambda wc: config.get("upload", {}).get("remote", "gd_pargilbong:"),
             dest_folder = lambda wc: config.get("upload", {}).get("dest_folder", "ATAC-Seq_Results"),
             basename    = lambda wc: Path(wc.out).name,
+            # 연구자용 결과만 올린다. bigwig/는 igv_bundle/bigwig/와 같은 파일이고, motif의 하위 폴더는
+            # HOMER 세부 출력(비교당 수백 개)이다: 요약 표·그림은 motif/ 바로 아래에 있다. 서버에는 모두 남는다.
+            excludes    = "--exclude '/pairwise/*/motif/*/**' " + (
+                "--exclude '/bigwig/**' " if RUN_IGV_BUNDLE else ""),
         log:
             "{out}/logs/upload_to_gdrive.log"
         shell:
             "RCLONE_BIN=$(command -v rclone || echo \"$CONDA_PREFIX/bin/rclone\"); "
             "\"$RCLONE_BIN\" copy {wildcards.out} {params.remote}{params.dest_folder}/{params.basename} "
-            "--exclude 'logs/upload_to_gdrive.log' "
+            "--exclude '/logs/upload_to_gdrive.log' {params.excludes}"
+            # Drive 요청 한도에 걸리면 큰 파일이 처음부터 다시 전송된다: 요청 수를 줄인다
+            "--drive-chunk-size 128M --transfers 3 --checkers 4 --tpslimit 8 "
             "--log-level INFO > {log} 2>&1"

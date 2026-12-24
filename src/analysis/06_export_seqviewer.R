@@ -409,7 +409,7 @@ if (config$chromvar$run_chromvar %||% FALSE) {
         log2fc_cutoff        = 0,
         import_date          = format(Sys.time(), "%Y-%m-%dT%H:%M:%S"),
         file_path            = chromvar_info$filename,
-        notes                = "chromVAR Wilcoxon differential TF activity (JASPAR2020)",
+        notes                = "chromVAR differential TF activity: limma moderated t-test (lmFit + eBayes) on deviation z-scores, BH-adjusted (JASPAR2020)",
         researcher           = config$researcher %||% list(),
         project_name         = config$project_name %||% NA_character_,
         analysis_date        = config$analysis_date %||% NA_character_,

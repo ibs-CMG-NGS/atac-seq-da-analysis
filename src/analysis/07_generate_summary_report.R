@@ -551,7 +551,7 @@ if (run_chromvar && dir.exists(chromvar_dir)) {
     <h2>&#127981; chromVAR TF Activity</h2>
     <p style="color:#666;font-size:0.93em;">
         TF activity deviation scores computed across all samples using JASPAR2020 motifs.
-        Differential TF activity tested per comparison (Wilcoxon rank-sum test).
+        Differential TF activity tested per comparison (limma moderated t-test on deviation z-scores).
     </p>
     <div class="plots-row">', var_plot_tag, heat_plot_tag, '</div>',
     if (nchar(diff_tf_html) > 0) paste0('
